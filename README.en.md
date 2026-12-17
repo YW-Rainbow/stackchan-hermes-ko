@@ -37,6 +37,10 @@ The face artwork and voice in the video are the author's personal settings. This
 - When a person asks "What is this?", the server takes a photo with the robot camera, gets a description, and Hermes answers from that description. The server does not store photos.
 - When a person speaks only English, the robot answers in English.
 
+## Tested setup
+
+I ran the voice server in Docker on a Synology NAS with an Intel Celeron J4125 and no GPU. I added 8 GB of RAM to the original 2 GB, bringing the NAS total to 10 GB. This is the setup I used for [latency measurements](docs/response-speed.md), not a minimum requirement.
+
 ## Diagram
 
 ```mermaid
