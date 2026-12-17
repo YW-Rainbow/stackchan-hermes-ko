@@ -4,8 +4,6 @@
 
 ![노트북 옆에서 웃는 표정을 짓는 StackChan](docs/stackchan.jpg)
 
-*직접 촬영한 StackChan입니다. 사진 속 얼굴은 개인용이며, 공개본에는 아래의 둥근 로봇 얼굴이 들어 있습니다.*
-
 **지금 쓰는 Hermes Agent에 몸을 만들어 주세요.**
 
 StackChan은 듣고 말하며 움직이는 로봇이고, 두뇌는 평소 쓰던 Hermes Agent입니다. 각자 자신의 NAS나 PC에서 별도의 Docker 음성 서버를 실행합니다. 음성 서버가 한국어를 받아쓰고, 말한 사람을 구분하고, 대답을 기다리는 동안 맞장구를 냅니다. 새로 합성할 문장은 선택한 외부 음성 서비스로 보냅니다.
@@ -91,9 +89,9 @@ flowchart LR
 
 ## 바탕이 된 프로젝트와 라이선스
 
-원조 'スタックチャン / Stack-chan'은 Shinya Ishikawa(ししかわ) 님이 공개한 오픈소스 로봇입니다. 이 저장소는 M5Stack의 공식 StackChan 펌웨어와 아래 프로젝트를 바탕으로 만들었습니다. 2026년 12월에 각 저장소의 LICENSE 파일을 직접 확인했습니다.
+원조 'スタックチャン / Stack-chan'은 Shinya Ishikawa(ししかわ) 님이 공개한 오픈소스 로봇입니다. 이 저장소는 M5Stack의 공식 StackChan 펌웨어와 아래 프로젝트를 바탕으로 만들었습니다.
 
-### 공식 LICENSE 파일로 확인한 것
+### 참고한 오픈소스 프로젝트
 
 | 프로젝트 | 라이선스 | 이 저장소에서 쓰는 방식 |
 |---|---|---|
@@ -108,20 +106,12 @@ flowchart LR
 | [snakers4/silero-vad](https://github.com/snakers4/silero-vad) | MIT (LICENSE 파일 기준) | 말 끝 판단. 음성 서버 이미지에 든 것을 씁니다 |
 | [stack-chan/stack-chan](https://github.com/stack-chan/stack-chan) | Apache-2.0 | 원조 Stack-chan. 코드를 가져오지 않았습니다 |
 
-패치 파일에는 원본 코드의 일부가 들어 있으므로, 각 패치는 해당 원본의 라이선스를 따릅니다.
-
-### 재배포 조건을 확인하지 않은 것
-
-아래 자료는 이 저장소에 넣지 않았습니다. 설치하는 사람이 원본에서 직접 받고, 쓰기 전에 원본의 조건을 확인해야 합니다.
-
-| 자료 | 확인한 범위 |
-|---|---|
-| SenseVoice 받아쓰기 모델 ([FunAudioLLM/SenseVoice](https://github.com/FunAudioLLM/SenseVoice)) | 코드는 MIT입니다. 모델 가중치는 모델 카드의 별도 라이선스를 따른다고 적혀 있고, 그 내용은 확인하지 않았습니다 |
-| CAM++ 목소리 판정 모델 ([modelscope/3D-Speaker](https://github.com/modelscope/3D-Speaker)) | 코드는 Apache-2.0입니다. 미리 학습한 모델의 조건은 확인하지 않았습니다 |
-| Azure Speech, Azure OpenAI, 타입캐스트 | 클라우드 서비스입니다. 각 서비스 약관을 따르고, 만든 소리 파일은 저장소에 넣지 않습니다 |
-
 ### 이 저장소의 라이선스
 
-이 저장소에서 직접 만든 코드, 문서, 효과음은 [MIT](LICENSE)입니다. 패치 파일은 위 원본 라이선스를 따릅니다.
+이 프로젝트를 위해 새로 작성한 코드와 문서, 자체 합성한 [로봇 알림음](firmware/sfx/README.md), [둥근 로봇 샘플 이미지](faces/sample/)에는 [MIT 라이선스](LICENSE)를 적용합니다. 샘플 이미지는 OpenAI 이미지 생성 도구로 만들고 눈과 입을 따로 조합했습니다.
 
-공개용 둥근 로봇은 OpenAI 이미지 생성 도구로 만들고 눈과 입을 따로 조합했습니다. [원본 라이선스 사본](LICENSES)에는 StackChan, xiaozhi-esp32, esp-ml307의 고지를 수록했습니다. 이 프로젝트는 esp-ml307의 통신 작업이 외부 메모리를 쓰도록 패치를 제공합니다.
+패치에 포함된 원본 코드는 각 프로젝트의 라이선스를 따릅니다. [원본 라이선스 사본](LICENSES)에는 StackChan, xiaozhi-esp32, esp-ml307의 고지를 수록했습니다. 이 프로젝트는 esp-ml307의 통신 작업이 외부 메모리를 쓰도록 패치를 제공합니다.
+
+### 별도로 받는 음성 모델
+
+[설치 안내](voice-server/README.md)에 따라 따로 받는 SenseVoice 받아쓰기 모델과 CAM++ 화자 판정 모델은 이 저장소에 포함되지 않습니다. 각 모델의 사용과 재배포에는 해당 모델의 라이선스가 적용됩니다.

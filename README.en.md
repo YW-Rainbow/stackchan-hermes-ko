@@ -4,8 +4,6 @@
 
 ![StackChan smiling beside a laptop](docs/stackchan.jpg)
 
-*I took this photo of my StackChan. The face shown is my personal design. The repository includes the round robot face shown below.*
-
 **Give the Hermes Agent you already use a body.**
 
 StackChan listens, speaks and moves. Your existing Hermes Agent is its brain. You run a separate Docker voice server on your own NAS or PC. It transcribes Korean locally, identifies speakers and plays short acknowledgements while Hermes works. Text requiring fresh speech synthesis goes to your chosen external voice service.
@@ -93,9 +91,9 @@ The topic guides are written in Korean.
 
 ## Upstream projects and licenses
 
-The original 'スタックチャン / Stack-chan' is an open source robot published by Shinya Ishikawa (ししかわ). This repository is built on M5Stack's official StackChan firmware and the projects below. Each repository's LICENSE file was checked directly in December 2026.
+The original 'スタックチャン / Stack-chan' is an open source robot published by Shinya Ishikawa (ししかわ). This repository is built on M5Stack's official StackChan firmware and the projects below.
 
-### Checked against the official LICENSE file
+### Upstream projects and references
 
 | Project | License | How this repository uses it |
 |---|---|---|
@@ -110,20 +108,12 @@ The original 'スタックチャン / Stack-chan' is an open source robot publis
 | [snakers4/silero-vad](https://github.com/snakers4/silero-vad) | MIT (per the LICENSE file) | End-of-speech detection. The copy inside the voice server image is used |
 | [stack-chan/stack-chan](https://github.com/stack-chan/stack-chan) | Apache-2.0 | The original Stack-chan. No code was taken from it |
 
-The patch files contain parts of the original code, so each patch follows the license of its original.
-
-### Redistribution terms not checked
-
-The materials below are not included in this repository. Download them from the original source and check its terms before use.
-
-| Material | What was checked |
-|---|---|
-| SenseVoice speech recognition model ([FunAudioLLM/SenseVoice](https://github.com/FunAudioLLM/SenseVoice)) | The code is MIT. The model weights are stated to follow a separate license on the model card, which was not checked |
-| CAM++ speaker identification model ([modelscope/3D-Speaker](https://github.com/modelscope/3D-Speaker)) | The code is Apache-2.0. The terms of the pretrained model were not checked |
-| Azure Speech, Azure OpenAI, Typecast | Cloud services. Their terms apply, and generated audio files are not stored in this repository |
-
 ### License of this repository
 
-The code, documents and sound effects made for this repository are under the [MIT](LICENSE) license. The patch files follow the upstream licenses above.
+The [MIT License](LICENSE) covers the original code and documentation, [synthesized robot notification sounds](firmware/sfx/README.md) and [round robot sample images](faces/sample/) created for this project. The sample images were generated with OpenAI image tools and assembled with separate eyes and mouths.
 
-The round robot was generated with OpenAI image tools and assembled with separate eyes and mouths. [Upstream notices](LICENSES) cover StackChan, xiaozhi-esp32 and esp-ml307. This project patches esp-ml307 to use external memory for communication tasks.
+Upstream code in the patches remains subject to its original licenses. [Upstream notices](LICENSES) cover StackChan, xiaozhi-esp32 and esp-ml307. This project patches esp-ml307 to use external memory for communication tasks.
+
+### Separately downloaded speech models
+
+The SenseVoice speech recognition model and CAM++ speaker identification model are downloaded separately as described in the [setup guide](voice-server/README.md). Neither is bundled here. Each model’s own license governs its use and redistribution.
