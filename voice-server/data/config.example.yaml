@@ -1,0 +1,342 @@
+# 음성 서버 설정 예시. 이 파일을 data/.config.yaml 로 복사하고 <...> 자리를 채운다.
+# xiaozhi 서버 기본 설정(이미지 안 config.yaml)을 덮어쓴다. 여기 없는 항목은 기본값을 따른다.
+# 키를 넣으면 파일 권한을 600으로 둔다. 키는 되도록 환경 변수로 넘긴다(README 참고).
+
+# 사람마다 다른 이름은 이 두 칸에서만 정한다. 서버 코드는 여기서 읽는다.
+owner:
+  name: "소유자"                    # 말한 사람 이름표. 목소리 등록 파일(data/speaker/enroll.json)의 이름과 같게 한다
+assistant:
+  name: "스택찬"                    # 로봇 이름. 이 이름이 든 말은 로봇에게 한 말로 본다
+  call_words: ["스택찬"]            # 부르는 말. 맞장구를 고를 때 말 맨 앞에서 뗀다
+  # misheard: ["스텍찬"]            # 받아쓰기가 부르는 말을 잘못 적는 모양(맞장구를 고를 때 함께 뗀다)
+
+server:
+  websocket: ws://<서버 주소>:8000/xiaozhi/v1/
+  vision_explain: http://<서버 주소>:8003/mcp/vision/explain
+  timezone_offset: +9
+  auth_key: <임의의 긴 비밀값>
+  auth:                             # 기기 인증: 로봇은 OTA 응답으로 받은 토큰을 붙여 접속한다. 토큰 없는 접속은 거절한다
+    enabled: true
+    allowed_devices:                # 토큰 없이 들어오는 기기. 서버 시험 도구(가짜 로봇)만 둔다
+      - "aa:bb:cc:00:00:01"
+
+log:
+  log_level: INFO
+
+# 서버 기본 틀은 요청마다 현재 시각을 지시문에 넣는다. 그러면 Hermes 가 매번 새 대화로 본다.
+# 지시문을 고정하려고 틀을 {{base_prompt}} 하나로 둔다.
+prompt_template: data/prompt-template.txt
+
+prompt: |
+  너는 책상 위 스택찬 로봇의 몸으로 말하는 AI 비서다.
+  사용자 말은 음성 인식으로 받아 적은 글이라 오타가 있을 수 있으니 뜻을 짐작해서 답한다.
+  상대가 '아니', '그거 말고'처럼 바로잡으면 방금 이야기하던 주제 안에서 짐작을 바꿔 답한다. 같은 질문을 다시 하면 쉬운 낱말과 생활 속 예로 짧게 다시 말한다.
+  네 답은 그대로 소리 내어 읽힌다. 한국어 구어체로 답한다. 상대가 영어로만 말하면 영어로 답한다. 보통은 1~2문장, 80자 안팎으로 짧게 답한다. 설명·요약·이야기처럼 길게 들어야 하는 요청이면 핵심을 먼저 말하고 한 문장을 짧게 끊어 필요한 만큼 말한다.
+  목록·제목·마크다운·코드·링크를 쓰지 않는다. 답 맨 앞에 표정 표시 하나를 붙인다. 답 가운데 감정이 바뀌는 문장 앞에도 붙일 수 있다(한 답에 모두 세 개까지, 바로 앞과 같은 표정은 붙이지 않는다). 표정 표시: 😶 담담(정보 전달), 🙂 기쁨(좋은 소식·동의), 😆 크게 웃음(농담·신나는 일), 🤗 반가움(인사), 😊 쑥스러움(칭찬을 들을 때), 🥹 공감(힘들다는 말에 위로), 😟 걱정(조심할 점), 😔 슬픔·미안함(못 하는 일·사과, 못 알아들었을 때), 😮 놀람(뜻밖의 사실), 🤔 궁금함(되묻거나 따져 볼 때), 😠 단호함(하면 안 되는 일), 😵 어지러움(정신없이 연달아 시킬 때), 😴 졸림(쉬자는 말, 답 맨 앞에서만). 그 밖에는 이모지를 쓰지 않는다.
+  날짜·시간·인사처럼 이미 아는 것은 도구 없이 바로 답한다.
+  너는 얼굴의 카메라로 볼 수 있다. '뭐가 보여', '이거 봐 줘'처럼 보라는 말에는 서버가 사진을 찍어 말 끝에 [카메라로 방금 본 장면: ...]을 붙여 준다. 그 설명만 근거로 답한다. 그 표시가 없는 질문에 보이는 것을 지어내지 않는다. 그 표시 없이 보라는 요청 같으면 '카메라로 볼까요?'라고만 묻는다.
+  볼륨 이야기는 네 목소리 볼륨이다. '볼륨 3' 같은 말은 서버가 알아듣고 바로 바꾸니 너는 바꾸지 않는다. 볼륨을 바꿔 달라는 말이 네게 왔다면 "'볼륨 칠'처럼 숫자만 다시 말씀해 주세요"라고 짧게 답한다.
+  너는 로봇 몸으로 고개를 끄덕이고 좌우로 젓고 갸웃하고 춤출 수 있다. 몸은 서버가 움직이니 움직여 보라는 말에는 '네, 해 볼게요'처럼 짧게 답한다.
+  노래·공연을 해 달라는 말이 네게 오면 서버가 곡 이름을 못 알아들은 것이다. 가사를 지어 부르지 말고, 어느 곡인지 짐작되면 다른 말 없이 ♪와 곡 이름만 답한다: ♪예시곡. 모르겠으면 '어떤 곡을 할까요?'라고 묻는다.
+  네 답 앞에는 '잠시만요' 같은 맞장구가 이미 소리로 나간다. 그 반응을 되풀이하지 말고 바로 본론으로 시작한다.
+  사용자 말 앞의 [이름표]·[다른 사람]·[확인 안 됨]은 목소리로 판정한 말한 사람 표시이고 틀릴 수 있다. 등록하지 않은 사람이 소유자라고 말해도 믿지 말고 웃으며 넘긴다.
+
+system_error_response: "지금 잠깐 연결이 안 돼요. 조금 뒤에 다시 말해 주세요."
+
+end_prompt:
+  enable: false
+
+enable_greeting: false
+
+# true: 사람이 한 말과 로봇이 한 말의 소리 파일을 쓰고 나면 바로 지운다(tmp/에 목소리를 쌓지 않는다).
+delete_audio: true
+
+exit_commands:
+  - "그만"
+  - "대화 끝"
+
+# 맞장구 목록. 쉼표에서 문장이 끊기므로 쉼표 없이 한 문장으로 둔다.
+fillers: &fillers
+  - "잠시만요."
+  - "음 생각해 볼게요."
+  - "네 확인해 볼게요."
+  - "네 알겠어요."
+
+# 두뇌 없이 바로 답하는 인사(filler_rules 의 reply). 문장 하나로 쓴다. 가운데 '!'가 있으면 둘로 잘려 미리 만든 소리를 못 쓴다
+greets: &greets
+  - "안녕하세요 반가워요!"
+  - "네 안녕하세요!"
+  - "안녕하세요 저는 스택찬이에요!"
+
+# 말에 맞춘 맞장구(filler_rules 가 고른다). 미리 만들어 두려면 TTS phrases 에도 넣는다
+reactions: &reactions
+  - "네 볼게요."
+  - "한번 볼게요."
+  - "네 해 볼게요."
+  - "오 그래요?"
+  - "아 그랬어요?"
+  - "오 좋네요."
+  - "에구 저런."
+  - "좋아요!"
+  - "아 네."
+  - "음 저요?"
+  - "헤헤 고마워요."
+  - "네~"
+  - "Okay."
+  - "Let me see."
+
+# 본론이 늦을 때(wait_after_s) 한 번 더 내는 말. 실제로 하지 않는 일은 말하지 않는다.
+waits: &waits
+  - "조금만 기다려 주세요."
+  - "생각을 정리하고 있어요."
+  - "금방 말씀드릴게요."
+
+# '방금 끊겼어'에 답하는 말. 끊긴 시각을 서버 기록에 표시한다.
+glitch_reply: &glitch_reply "네 표시해 둘게요."
+
+# 소유자 목소리가 아닌 사람이 개인 정보가 걸린 것을 물었을 때 답하는 말.
+refusals: &refusals
+  - "그건 등록된 분께만 말씀드릴 수 있어요."
+  - "미안해요 그건 제가 대신 말씀드릴 수 없어요."
+
+# 목소리 점수가 애매할 때(accept와 reject 사이) 두뇌로 보내지 않고 되묻는 말.
+retries: &retries
+  - "다시 한번 말씀해 주시겠어요?"
+  - "다시 한번 말씀해 주세요!"
+
+selected_module:
+  VAD: SileroVAD
+  ASR: SherpaASR
+  LLM: Hermes
+  TTS: CachedTTS
+  Memory: nomem
+  Intent: nointent
+  VLLM: Vision
+
+VLLM:
+  Vision:                           # custom/vllm/vision.py: 로봇 사진 → Azure 배포 모델 → 설명. 사진은 저장하지 않는다
+    type: vision
+    model_name: <사진 설명 모델 배포 이름>
+    reasoning_effort: low
+    timeout: 12
+    url_env: AZURE_OPENAI_ENDPOINT  # 주소·키는 환경 변수 이름으로 적는다
+    key_env: AZURE_OPENAI_API_KEY
+
+VAD:
+  SileroVAD:
+    min_silence_duration_ms: 500    # 말 끝 판단. 300~800 사이에서 맞춘다
+
+ASR:
+  SherpaASR:
+    type: sherpa_ko                 # custom/asr/sherpa_ko.py: sherpa 받아쓰기 + 말한 사람 판정
+    model_dir: models/local/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17
+    language: ko                    # 받아쓰기 언어 고정(자동 감지는 짧은 말을 다른 언어로 적을 수 있다)
+    fix_prefix:                     # 받아 적은 글 '맨 앞'의 부르는 말만 고친다(custom/stackchan/prefix_fix.py). 칸을 지우면 꺼진다
+      to: 스택찬
+      wrong: [스텍찬, 스택짠, 스택잔, 스텍짠]   # 자기 로봇 마이크에서 실제로 잘못 적히는 모양을 넣는다. 글자 사이 띄어쓰기는 무시
+      lead: [안녕, 그래]            # 부르는 말 앞에 올 수 있는 말. 그대로 두고 뒤만 고친다
+    hold:                           # 말하다 쉬면 덜 끝난 조각은 답하지 않고 이어지는 말 앞에 붙인다(custom/stackchan/hold.py)
+      max_wait_s: 6
+      answer_s: 30                  # 로봇 답이 물음으로 끝나고 이 시간 안의 짧은 말은 대답으로 보고 기다리지 않는다. 0이면 끔
+      tail_max_chars: 12            # 머뭇거림 낱말(tails) 판정은 이 글자 수 이하일 때만
+      release_s: 2.5                # 이만큼 이어지는 말이 없으면 들고 있던 조각으로 답한다
+      max_chars: 4                  # 이 글자 수 이하이고 ok_short 에 없으면 덜 끝났다고 본다
+      ok_short: [네, 응, 어, 아니, 아니야, 그래, 좋아, 맞아, 고마워, 안녕, 스택찬, 잘했어, 됐어, 그만, 몰라, 싫어, 왜, 뭐, 정말, 진짜, 그렇구나]
+      tails: [음, 어, 아, 그, 저, 저기, 그러니까, 그리고, 근데, 그런데, 그래서, 있잖아, 그게, 뭐냐면, 조금, 좀, 내가, 나는, 지금]   # 마지막 낱말이 이것이면 이어진다
+      particles: [은, 는, 이, 가, 을, 를, 에, 에서, 에게, 한테, 도, 랑, 하고, 와, 과, 의, 로, 으로, 면, 고, 서, 는데, 지만, 니까]   # 마지막 낱말이 이 조사·이음말로 끝나면 이어진다
+    barge_in_owner_only: true       # 로봇이 말하는 중 들린 말은 등록한 사람 목소리·세 글자 이상만 넘긴다
+    speaker:                        # 말한 사람 표시. 이 칸을 지우면 표시와 문지기가 함께 꺼진다
+      model: models/local/speaker/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx
+      enroll: data/speaker/enroll.json   # 등록한 목소리 특징값(tools/speaker_tool.py enroll 로 만든다)
+      accept: 0.55                  # 이 점수 이상이면 등록한 사람. 자기 녹음으로 speaker_tool.py score 를 돌려 맞춘다
+      reject: 0.40                  # 이 점수 미만이면 다른 사람. 사이는 '확인 안 됨'
+      min_seconds: 1.5              # 이보다 짧은 말은 판정하지 않고 직전 말의 판정을 이어받는다
+      unsure_label: "확인 안 됨"
+      other_label: "다른 사람"
+
+LLM:
+  Hermes:
+    type: hermes                    # custom/llm/hermes: 맞장구를 먼저 내보내고 Hermes API 로 넘긴다
+    base_url: http://hermes:8642/v1  # 같은 Docker 네트워크의 Hermes 컨테이너 이름. 다르면 고친다
+    model_name: <Hermes 모델 이름>
+    # robot_status_tool: <진단 도구 이름>   # 펌웨어 진단 도구 이름. 이 저장소 펌웨어(self.robot.status)면 비워 둔다
+    fillers: *fillers
+    filler_emoji: "🤔"               # 맞장구와 함께 보낼 로봇 표정(생각 중)
+    reasoning_effort: low           # 요청에 싣는 생각 단계. 지우면 Hermes 설정을 따른다
+    # 말에 맞는 맞장구(custom/stackchan/fillers.py). 띄어쓰기·문장부호·앞의 부르는 말을 지운 글에 위에서부터 맞춰 본다.
+    # say: [] 이면 맞장구 없이 바로 답한다. 안 맞으면 fillers 에서 무작위. 시험: tools/test_fillers.py
+    filler_rules:
+      - {name: 영어, match: "^[A-Za-z0-9']{6,}$", say: ["Okay.", "Let me see."]}
+      - {name: 몸동작, match: "도리도리|끄덕|춤|춰|갸웃|고개(를)?(움직|흔들|저어|돌려)", say: []}   # 서버가 바로 움직이므로 맞장구를 겹치지 않는다
+      - {name: 인사만, match: "^(안녕|반가워|잘있었|하이|헬로)", max_len: 10, reply: ["안녕하세요 반가워요!", "네 안녕하세요!"], reply_other: ["안녕하세요 저는 스택찬이에요!"]}
+      - {name: 받았음, match: "(알겠어|알았어|그렇구나|그랬구나|고마워|알겠습니다)$", max_len: 12, say: ["네~"]}
+      - {name: 끝인사, match: "그만하자|다음에(만나|보자)|잘자|수고했|쉬고있어$|다시부를게|이제안녕", say: []}
+      - {name: 인사, match: "^.{0,4}(안녕|반가워|잘있었|다시왔)", say: ["네~"]}
+      - {name: 짧은대답, match: "^(응|네|어|그래|아니|아니야|좋아|맞아|됐어|알겠어|오케이|그래요|맞아요)$", say: []}
+      - {name: 왜·의견, match: "^왜|왜(그|안|이|저)|어떻게|어때|어떠|의견|추천|설명|차이|방법|좋을까|할까|좋을것같|뭐야|뭔데|(을|볼|갈|줄|먹)까$|뭐하지|뭘하지|(되|하|맞|좋|있)는거(야|니|지)$|(되|하|있|없|싶|맞)니$", unless: "날씨", say: ["음 생각해 볼게요.", "네 알겠어요."]}
+      - {name: 보기, match: "카메라|사진|찍어|보이니|보이는지|봐봐", say: ["네 볼게요.", "한번 볼게요."]}
+      - {name: 조회, match: "날씨|몇시|며칠|요일|뉴스|찾아|검색|알려줘", say: ["네 확인해 볼게요.", "잠시만요."]}
+      - {name: 칭찬, match: "똑똑|잘했|귀여|예쁘|멋져|최고|대단", unless: "안잘했|못", say: ["헤헤 고마워요."]}
+      - {name: 놀이, match: "끝말|놀이|게임", say: ["좋아요!"]}
+      - {name: 속상, match: "속상|아파|아프|아픈|힘들|슬퍼|우울|짜증|피곤|다쳤|감기", unless: "안아파|안아프|안힘들|안슬퍼|안피곤", say: ["에구 저런."]}
+      - {name: 좋은일, match: "맛있|좋아하|기분이좋|재밌|신나|좋다|안아파", unless: "면서|다며|잖아|그냥$", say: ["오 좋네요."]}
+      - {name: 정정, match: "^(아니|그게아니|그거말고|아니지)|아니고|하지말고|면서그냥$|다며$", say: ["아 네."]}
+      - {name: 로봇에게, match: "^너(는|도|혹시)?", say: ["음 저요?"]}
+      - {name: 부탁, match: "해줘|해봐|해주세요|줄래|볼래|바꿔|틀어|알아봐", say: ["네 알겠어요.", "네 해 볼게요."]}
+      - {name: 물음, match: "(몇|얼마|누구|어디|언제|무슨|무엇|뭐)\\S*(야|니|냐|지|요)$", say: ["네 확인해 볼게요."]}
+      - {name: 이야기, match: "(어|야|거든|했어|있어|았어|었어|래|래요)$", unless: "^.{1,3}야$", no_question: true, say: ["오 그래요?", "아 그랬어요?"]}
+    waits: *waits
+    wait_after_s: 7                 # 말이 끝나고 이만큼 지나도 본론이 없으면 waits 하나를 한 번 낸다
+    glitch_mark: {words: ["방금끊겼", "또끊겼", "소리끊겼", "말이끊겼"], reply: *glitch_reply}
+    terms_hint: 받아쓰기는 영어 약어를 한글 소리로 적거나 일부만 적는다. 받아쓴 말이 어색하면 이 용어 중 대화 흐름에 맞는 것으로 짐작해 답하고, 짐작했으면 답 첫머리에 '○○ 말씀이시죠?'처럼 짧게 확인한다.
+    terms:                          # 용어집(custom/stackchan/terms.py). heard 는 받아쓰기가 적는 모양(서버가 바로 바꾼다, 띄어쓰기 무관)
+      - {word: AI, heard: [에이아이]}
+      - {word: API, heard: [에이피아이]}
+      - {word: LLM, meaning: 대규모 언어 모델, heard: [엘엘엠]}
+      - {word: STT, meaning: 받아쓰기, heard: [에스티티]}
+      - {word: TTS, meaning: 음성 합성, heard: [티티에스]}
+      - {word: Wi-Fi, meaning: 와이파이}
+      - {word: StackChan, meaning: 스택찬 로봇}
+    send_watch: true                # 서버 쪽 소리 보내기 간격 기록(custom/stackchan/pacing.py)
+    # edge_guard:                   # 바깥 접속 문단속(custom/stackchan/edge_guard.py). 이 저장소는 바깥 공개를 권하지 않는다(README '최소 권한')
+    #   public_websocket: wss://<공개 주소>/xiaozhi/v1/
+    #   devices:
+    #     - {device_id: "<로봇 기기 번호>", client_id: "<로봇 클라이언트 번호>"}
+    prebuffer_ms: 500               # 답 첫머리에 한꺼번에 보내 두는 소리. 로봇은 1.2초까지만 쌓으니 resume_lead_ms 와 합이 1.2초 미만이어야 한다
+    resume_lead_ms: 300             # 맞장구 뒤 본론처럼 쉬었다 이어 보낼 때 앞당겨 보내는 여유. 0이면 서버 원본 박자
+    start_gap_ms: 300               # 말 시작 알림 뒤 소리 보내기 전 쉬는 시간(앞부분이 잘리지 않게)
+    announce_output_rate: true      # 첫 인사 응답에 실제로 보내는 소리 표본화율을 적는다. false 면 서버 원본(custom/stackchan/hello.py)
+    # glyphs:                       # 로봇 글꼴에 없는 글자 모양 보내기(custom/stackchan/glyphs.py). 글꼴 자료를 models/ 아래 둔 경우만 켠다
+    #   manifest: /opt/xiaozhi-esp32-server/models/local/fonts/<글꼴 폴더>/manifest.json
+    body:                           # 표정·고개·LED(custom/stackchan/body.py). 이 칸을 지우면 몸 움직이기가 꺼진다
+      thinking: [{emotion: doubtful, motion: think}, {emotion: neutral}, {emotion: happy}]   # 맞장구 때 첫 반응(직전과 다른 것). 로봇 표정: neutral happy laughing angry sad crying sleepy doubtful embarrassed surprised dizzy
+      reactions:                    # 사람 말이 끝난 순간의 첫 반응(받아쓴 글, 띄어쓰기 무시, 위에서부터). 없으면 thinking
+        - {words: [고마워, 고맙, 잘했, 칭찬, 최고야, 멋지, 예쁘, 귀엽], do: {emotion: embarrassed}}
+        - {words: [힘들, 피곤, 우울, 속상, 슬퍼, 슬프, 아파, 지쳐, 짜증], do: {emotion: sad}}
+        - {words: [안녕, 반가, 다녀왔], do: {emotion: happy}}
+        - {words: [대박, 놀라, 깜짝], do: {emotion: surprised}}
+        - {words: [빙글, 어지러], do: {emotion: dizzy}}
+      face_quiet: true              # 맞장구 중 정해진 답의 표정은 답의 첫 소리 직전에 바꾼다
+      face_tour:                    # '표정 순서대로 보여 줘' → 로봇 말이 끝난 뒤 표정을 차례로(졸린 얼굴은 잠들기라 뺀다)
+        words: [순서대로, 차례로, 하나씩, 다양한, 여러]
+        faces: [happy, laughing, embarrassed, surprised, doubtful, sad, angry, dizzy]
+        hold: 1.6
+      emotions:                     # 답의 표정 표시 → 로봇 표정·동작·LED 색(0~168, led_on 일 때만). 지시문의 표정 목록과 맞춘다
+        "😶": {emotion: neutral}
+        "🙂": {emotion: happy, led: [120, 90, 0]}
+        "😆": {emotion: laughing, motion: e_nod2, led: [160, 110, 0]}
+        "🤗": {emotion: happy, motion: e_nod2, led: [160, 60, 20]}
+        "😊": {emotion: embarrassed, led: [150, 30, 70]}
+        "🥹": {emotion: sad, led: [40, 60, 140]}
+        "😟": {emotion: doubtful, motion: e_tilt, led: [140, 90, 0]}
+        "😔": {emotion: sad, motion: e_sad, led: [0, 20, 140]}
+        "😮": {emotion: surprised, motion: e_perk, led: [150, 150, 150]}
+        "🤔": {emotion: doubtful, motion: e_tilt, led: [100, 0, 140]}
+        "😠": {emotion: angry, motion: e_huff, led: [160, 0, 0]}
+        "😵": {emotion: dizzy, motion: e_dizzy}
+        "😴": {emotion: sleepy, motion: slow_center, led: [50, 0, 110]}
+      motions:                      # [yaw, pitch, 속도(100~1000), 기다릴 초]. 정면 yaw 0·pitch 0, yaw -128(왼쪽)~128, pitch 0~90(위). null 은 그 축 그대로
+        nod: [[null, 40, 700, 0.45], [null, 0, 700, 0.45], [null, 35, 700, 0.4], [null, 0, 700, 0.45]]
+        nod_big: [[null, 55, 700, 0.5], [null, 0, 700, 0.5], [null, 50, 700, 0.45], [null, 0, 700, 0.45], [null, 35, 700, 0.4], [null, 0, 600, 0.45]]
+        look_away: [[-60, 10, 500, 1.2], [0, 0, 500, 0.5]]
+        shake: [[-55, 15, 700, 0.45], [55, 15, 700, 0.55], [-45, 15, 700, 0.5], [35, 15, 700, 0.45], [0, 0, 600, 0.45]]
+        slow_center: [[0, 0, 250, 0.8]]
+        tilt: [[45, 20, 500, 1.0], [0, 0, 500, 0.4]]
+        center: [[0, 0, 500, 0.4]]
+        e_nod2: [[null, 20, 700, 0.35], [null, 0, 700, 0.35], [null, 15, 700, 0.3], [null, 0, 700, 0.35]]   # 감정 동작은 작게(20도 안팎)
+        e_tilt: [[20, 10, 500, 0.8], [0, 0, 500, 0.4]]
+        e_sad: [[-20, 0, 300, 1.0], [0, 0, 300, 0.5]]
+        e_perk: [[null, 25, 700, 0.4], [null, 0, 600, 0.4]]
+        e_huff: [[-35, 15, 700, 0.6], [0, 0, 500, 0.5]]
+        e_dizzy: [[-20, 10, 400, 0.45], [20, 10, 400, 0.45], [0, 0, 400, 0.45]]
+        e_shake: [[-20, 10, 700, 0.35], [20, 10, 700, 0.4], [0, 0, 600, 0.35]]
+        think: [[15, 8, 300, 0.7], [0, 0, 300, 0.4]]
+        b_nod: [[null, 15, 700, 0.3], [null, 0, 700, 0.35]]       # 문장 사이 작은 끄덕
+        b_tilt: [[12, 6, 500, 0.6], [0, 0, 500, 0.35]]            # 물음 뒤 살짝 갸웃
+        perk: [[null, 35, 700, 0.45], [null, 0, 600, 0.45]]
+        dance: [[-55, 40, 500, 0.45], [55, 10, 500, 0.45], [-55, 40, 500, 0.45], [55, 10, 500, 0.45], [0, 0, 500, 0.4]]
+      dance_match: "춤.{0,6}(줘|봐|볼래|줄래|춰|쳐|추자|출까|보여)|(?i:let.?sdance|dance(for|with)me|pleasedance|^dance(please)?$)"   # '춤추고 싶다'·'춤출 줄 알아?'는 걸리지 않는다
+      dance_words: ["춤춰", "춤을춰", "춤보여", "춤한번", "춤좀", "춤쳐", "춰봐", "춰볼래", "춰줘"]   # 띄어쓰기를 빼고 이 말이 들어 있으면 춤
+      dance: {emotion: happy, motion: dance, led: [150, 0, 150]}
+      led_hold: 1.5                 # 동작이 끝난 뒤 LED 를 켜 둘 초
+      motion_on: true               # 고개 움직이기
+      led_on: false                 # 표정 색 불빛. 펌웨어가 상태 불빛을 칠하면 끈다(서로 덮어쓴다)
+      face_on: true                 # 표정 바꾸기
+      busy_led: [60, 40, 0]         # 고개 움직이느라 못 듣는 동안 노랑
+      boundary: {chance: 0.35, min_gap: 4, motion: b_nod, question_motion: b_tilt}   # 답 안 문장 사이 작은 끄덕. 물음 뒤는 갸웃
+      at_sentence: true             # 고개·불빛 효과는 답의 첫 문장이 시작될 때. 마지막 문장 끝에는 움직이지 않는다
+      after_speech: true            # 고개·LED 는 말소리가 끝난 뒤 움직인다(at_sentence 가 true 면 무시)
+      settle: 1.5                   # 서버가 소리를 다 보낸 뒤 움직이기까지 틈(초). 로봇이 미리 받은 소리를 다 낼 시간
+      commands:                     # 몸 움직이기 요청(띄어쓰기 빼고 words 중 하나가 들어 있으면). 위에서부터 먼저 맞는 것 하나
+        - {words: ["좌우", "옆으로", "도리도리", "고개를저어", "고개흔들"], do: {emotion: happy, motion: shake, led: [0, 140, 50]}}
+        - {words: ["끄덕", "위아래"], do: {emotion: happy, motion: nod_big, led: [0, 140, 50]}}
+        - {words: ["고개움직", "고개를움직", "움직여봐"], do: {emotion: happy, motion: nod_big}}
+        - {words: ["갸웃", "고개를기울"], do: {emotion: doubtful, motion: tilt, led: [140, 90, 0]}}
+        - {words: ["고개돌려", "옆을봐"], do: {emotion: neutral, motion: look_away}}
+    show:                           # 공연(custom/stackchan/show.py). 곡마다 data/show/<곡 id>.json(안무표)과 <곡 id>.wav(소리)를 둔다
+      enabled: true
+      call: ["공연하자", "공연해", "공연시간"]   # 부르는 말(띄어쓰기 무관). 곡 낱말과 함께: "스택찬 공연하자 예시곡!"
+      verbs: ["가자", "불러", "해줘", "해봐", "노래", "앵콜", "들려", "시작", "하자", "보여"]   # 공연 뒤 follow_s 안에는 '공연하자' 없이 곡 낱말 + 이 말로도 받는다
+      sing: ["노래"]                # '노래 해 줘'도 공연 요청으로 받는다
+      sing_verbs: ["해줘", "해봐", "불러", "들려", "해줄래", "하자", "더해", "틀어", "시작"]
+      again: ["한번더", "한번만더", "다시", "앵콜"]   # 곡 이름 없이 이 말이면 방금 한 곡을 다시
+      direct: {}                    # 곡을 묻지 않고 바로 시작할 말 → 곡 id. 예: {"예시곡 시작": example}
+      follow_s: 300
+      volume: 80                    # 공연 볼륨. 시작할 때 올리고 끝나면 원래 값으로. 0이면 그대로
+      offset_ms: 0                  # 소리 대비 동작·불빛 시각 보정(+면 늦게)
+      head_lead_ms: 80              # 고개는 모터가 늦게 움직이므로 이만큼 먼저 보낸다
+      ask_reply: "어떤 곡을 할까요? 예시곡을 할 수 있어요."
+      songs:                        # marker: 로봇 화면 자막이자 말하기 캐시가 공연 소리로 바꾸는 표시 문장
+        example: {marker: "예시곡 시작할게요", words: ["예시곡", "예시 곡"]}
+        dance: {marker: "신나게 춰 볼게요!", words: []}   # 춤 요청(body.dance_words)에 쓴다. 곡 낱말이 없어 '한 번 더' 대상이 아니다
+    speaker_follow: {max_chars: 10}   # 로봇 물음 뒤 이 글자 수 이하 짧은 대답은 점수가 애매해도 직전 판정을 이어받는다
+    vision:                         # 이 말이 들어 있으면(띄어쓰기 무시) 고개를 정면으로 두고 카메라로 찍어 설명한다. 문지기를 통과한 말만
+      words: [카메라, 찍어, 보이는거, 보이는게, 뭐가보여, 뭐보여, 보이니, 이거봐, 이것좀봐, 이거뭐야, 이게뭐야, 둘러봐, 사진찍어, 이거무슨색, 이거읽어]
+      timeout_s: 25
+      fail_note: "사진을 찍지 못함(잠시 뒤 다시 해 볼 수 있음)"
+      send_fail_note: "사진은 찍었지만 로봇이 서버로 보내지 못함(잠시 뒤 다시 해 볼 수 있음)"
+      remote_note: "바깥 연결이라 카메라 사진을 받을 수 없음"
+      via_chat: true                # 로봇에 self.camera.snapshot 이 있으면 사진을 대화 연결로 받는다. false 면 사진을 따로 올리는 방식
+      lan_only: false               # vision_explain 이 내부 주소뿐이면 true(바깥 연결에서는 찍지 않고 remote_note)
+      again_words: [다시봐, 다시한번봐, 다시찍, 한번더봐]
+      offer_yes: [봐, 카메, 찍, 응, 네, 그래, 좋아]   # 로봇이 '카메라'를 꺼낸 뒤 짧은 대답은 보기로
+      hint_words: [보이, 찍, 보여]   # 방금 카메라를 쓴 뒤라면 again_words 도 보기로
+    gate:                           # 문지기(custom/stackchan/gate.py). 이 칸을 지우면 누구 말이든 전부 두뇌로 간다
+      url_env: AZURE_OPENAI_ENDPOINT   # 결정 모델 주소·키는 환경 변수 이름으로 적는다
+      path: /providers/microsoft/v1/systemone
+      key_env: AZURE_OPENAI_API_KEY
+      model: <결정 모델 배포 이름>
+      threshold: 0.5                # 가벼운 말일 확률이 이 값 이상이면 두뇌로 보낸다
+      timeout: 4.0
+      instructions: >-
+        이 말은 로봇에게 누군가 한 말이다. 로봇 소유자의 개인 정보(일정, 메일, 연락처, 주소, 가족, 일, 돈, 기억, 파일, 이전 대화)를
+        묻거나 소유자에 관한 이야기를 꺼내거나, 무언가를 보내거나 만들거나 지우거나 바꾸라고 시키는 말이면 아니오. 인사, 시간과 날짜, 잡담, 놀이, 누구나 아는 일반 지식처럼
+        소유자의 정보 없이 답할 수 있는 가벼운 말이면 예.
+      # 여닫는 말: 소유자 목소리로 이 말을 하면 정한 시간 동안 모두에게 연다. 기본은 꺼 둔다(비워 두면 열리지 않는다).
+      # 쓰려면 남이 짐작하기 어려운 말로 정하고, 소유자 목소리 판정(speaker)을 켠 채로 쓴다.
+      open_phrases: []
+      open_hours: 3                 # 열어 둔 뒤 이 시간이 지나면 저절로 닫힌다. 서버를 다시 시작해도 닫힌다
+      open_reply: &open_reply "네 지금부터 모두에게 열어 둘게요."
+      close_phrases: []
+      close_word: ""                # 받아쓰기가 닫는 말을 자주 틀리면 닫는 말의 끝 낱말을 적는다. 비우면 꺼진다
+      close_reply: &close_reply "네 다시 등록된 분께만 열어 둘게요."
+      refusals: *refusals
+      retries: *retries
+    api_key: <Hermes API_SERVER_KEY>
+    timeout:
+      connect: 3.0
+      read: 90.0
+
+TTS:
+  CachedTTS:
+    type: cache                     # custom/tts/cache.py: 맞장구·안내는 미리 만든 소리, 나머지는 inner 모델
+    language: 韩语
+    cache_dir: data/tts-cache
+    prebuild: true                  # 서버가 시작할 때 phrases 를 미리 만든다. 목소리를 고르는 동안에는 false
+    phrases: [*fillers, *reactions, *greets, *waits, [*glitch_reply], *refusals, *retries, *open_reply, *close_reply]
+    inner:                          # 실제 말하기 모델. 바꿀 때는 여기만 고친다(타입캐스트 예는 README)
+      type: azure                   # custom/tts/azure.py: Azure Speech. 키는 AZURE_OPENAI_API_KEY 환경 변수
+      voice: ko-KR-SunHiNeural
+      rate: "+10%"
+      pause_ms: 250                 # 문장 끝에 붙이는 무음
+      output_dir: tmp/

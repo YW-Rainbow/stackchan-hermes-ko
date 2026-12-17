@@ -1,0 +1,109 @@
+--- a/main/stackchan/avatar/avatar/elements/emotion.h
++++ b/main/stackchan/avatar/avatar/elements/emotion.h
+@@ -18,6 +18,7 @@
+     Laughing,
+     Embarrassed,
+     Surprised,
++    Dizzy,  // 어지러움(><)
+ };
+ 
+ }  // namespace stackchan::avatar
+--- a/main/stackchan/avatar/skins/picture/picture.cpp
++++ b/main/stackchan/avatar/skins/picture/picture.cpp
+@@ -42,11 +42,15 @@
+         next = &picture_eyes_sleepy;
+     } else if (smiling_eyes(emotion)) {
+         next = &picture_eyes_happy;  // 웃으며 감은 눈이라 깜빡임과 겹쳐도 그대로 둔다
++    } else if (emotion == Emotion::Dizzy) {
++        next = &picture_eyes_dizzy;  // >< 눈도 감은 눈이라 깜빡임과 겹쳐도 그대로 둔다
+     } else if (!eyes_visible || eye_weight <= _eyes_closed_below) {
+         next = &picture_eyes_sleepy;  // 깜빡임: 웃지 않는 처진 감은 눈(웃는 감은 눈은 기쁨 계열에만)
+     } else if (emotion == Emotion::Sad) {
+         next = &picture_eyes_sad;
+-    } else if (emotion == Emotion::Doubt || emotion == Emotion::Angry) {
++    } else if (emotion == Emotion::Angry) {
++        next = &picture_eyes_angry;  // 화난 얼굴(그 전에는 찌푸린 생각 얼굴로 대신)
++    } else if (emotion == Emotion::Doubt) {
+         next = &picture_eyes_doubt;
+     } else if (emotion == Emotion::Embarrassed) {
+         next = &picture_eyes_embarrassed;
+@@ -88,10 +92,17 @@
+             small  = &picture_mouth_sleepy;
+             break;
+         case Emotion::Doubt:
+-        case Emotion::Angry:
+             closed = &picture_mouth_doubt;
+             small  = &picture_mouth_sleepy;
+             break;
++        case Emotion::Angry:  // 화난 입
++            closed = &picture_mouth_angry;
++            small  = &picture_mouth_sleepy;
++            break;
++        case Emotion::Dizzy:  // 물결 입
++            closed = &picture_mouth_dizzy;
++            small  = &picture_mouth_dizzy;
++            break;
+         case Emotion::Surprised:
+             closed = &picture_mouth_surprised;
+             small  = &picture_mouth_surprised;
+--- a/main/hal/board/stackchan_display.cc
++++ b/main/hal/board/stackchan_display.cc
+@@ -46,6 +46,9 @@
+ // 말 없이 움직일 때의 불빛 효과(서버가 말이 끝난 뒤에만 부른다). LVGL 타이머에서 80ms마다 한 번 쓰고 한 번 갱신.
+ // 상태가 바뀌면(듣기·말하기·대기) 바로 멈추고 상태 불빛으로 돌아간다.
+ enum Effect { kNone = 0, kRainbow, kPulse, kSweep, kHold };
++// 무지개는 반드시 7색(빨주노초파남보)
++static const uint8_t kSeven[7][3] = {{60, 0, 0}, {60, 20, 0}, {55, 45, 0}, {0, 55, 0},
++                                     {0, 0, 60}, {15, 0, 50}, {35, 0, 50}};
+ static lv_timer_t* g_fx_timer = nullptr;
+ static int g_fx_kind          = kNone;
+ static uint8_t g_fx_rgb[3]    = {0, 0, 0};
+@@ -67,9 +70,6 @@
+         show_status_leds(g_status_rgb);
+         return;
+     }
+-    // 무지개는 반드시 7색(빨주노초파남보)
+-    static const uint8_t kSeven[7][3] = {{60, 0, 0},  {60, 20, 0}, {55, 45, 0}, {0, 55, 0},
+-                                           {0, 0, 60},  {15, 0, 50}, {35, 0, 50}};
+     uint32_t step = t / 80;
+     for (int i = 0; i < 12; i++) {
+         uint8_t r = 0, g = 0, b = 0;
+@@ -109,6 +109,17 @@
+     g_fx_timer  = lv_timer_create(fx_cb, 80, nullptr);
+     fx_cb(g_fx_timer);
+ }
++// 말하는 동안 어지러움 얼굴의 불빛: 7색을 12개에 한 번 쓰고 한 번 갱신(움직이지 않음 — 말소리와 겹치는 LED 애니메이션은
++// 끊김을 냈다). 어지러움 얼굴의 불빛은 7색
++void show_rainbow_static()
++{
++    stop_effect();
++    for (int i = 0; i < 12; i++) {
++        const uint8_t* c = kSeven[i % 7];
++        GetHAL().setRgbColor(i, c[0], c[1], c[2]);
++    }
++    GetHAL().refreshRgb();
++}
+ void set_status_light(uint8_t r, uint8_t g, uint8_t b)
+ {
+     stop_effect();
+@@ -502,7 +513,8 @@
+         {"doubtful", Emotion::Doubt, 35, 0, 50},          // 생각·걱정: 보라
+         {"thinking", Emotion::Doubt, 35, 0, 50},
+         {"confused", Emotion::Doubt, 35, 0, 50},
+-        {"angry", Emotion::Doubt, 35, 0, 50},             // 화난 얼굴은 빼고 생각 얼굴로
++        {"angry", Emotion::Angry, 60, 0, 0},              // 화남: 빨강
++        {"dizzy", Emotion::Dizzy, 0, 0, 0},               // 어지러움: 말하는 동안 7색 무지개(아래)
+         {"surprised", Emotion::Surprised, 40, 40, 40},    // 놀람: 흰색
+         {"shocked", Emotion::Surprised, 40, 40, 40},
+         {"sleepy", Emotion::Sleepy, 10, 0, 25},           // 졸림: 어두운 남보라
+@@ -523,7 +535,9 @@
+     // 말하는 중이면 불빛을 감정 색으로 한 번 바꾼다(서버는 답의 첫 소리 직전에만 표정을 보낸다)
+     bool changed = sc_picture_ext::g_emotion_rgb[0] != m->r || sc_picture_ext::g_emotion_rgb[1] != m->g || sc_picture_ext::g_emotion_rgb[2] != m->b;
+     sc_picture_ext::set_emotion_rgb(m->r, m->g, m->b);
+-    if (addon_speaking_ && changed) {
++    if (addon_speaking_ && m->emotion == Emotion::Dizzy) {
++        sc_picture_ext::show_rainbow_static();
++    } else if (addon_speaking_ && changed) {
+         sc_picture_ext::set_status_light(m->r, m->g, m->b);
+     }
+ 

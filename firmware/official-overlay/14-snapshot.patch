@@ -1,0 +1,73 @@
+--- a/xiaozhi-esp32/main/boards/common/camera.h
++++ b/xiaozhi-esp32/main/boards/common/camera.h
+@@ -14,6 +14,8 @@
+     virtual bool SetVFlip(bool enabled) = 0;
+     virtual bool SetSwapBytes(bool enabled) { return false; }  // Optional, default no-op
+     virtual std::expected<std::string, std::string> Explain(const std::string& question) = 0;
++    // 마지막으로 찍은 사진을 JPEG 바이트로 돌려준다. 사진을 대화 연결로 서버에 보내기 위함.
++    virtual std::expected<std::string, std::string> EncodeJpeg() { return std::unexpected("not supported"); }
+ };
+ 
+ #endif  // CAMERA_H
+--- a/xiaozhi-esp32/main/boards/common/esp_video.h
++++ b/xiaozhi-esp32/main/boards/common/esp_video.h
+@@ -58,4 +58,5 @@
+     virtual bool SetHMirror(bool enabled) override;
+     virtual bool SetVFlip(bool enabled) override;
+     virtual std::expected<std::string, std::string> Explain(const std::string& question) override;
++    virtual std::expected<std::string, std::string> EncodeJpeg() override;   // 마지막 사진을 JPEG로
+ };
+--- a/xiaozhi-esp32/main/boards/common/esp_video.cc
++++ b/xiaozhi-esp32/main/boards/common/esp_video.cc
+@@ -1218,3 +1218,26 @@
+ void* __wrap_jpeg_calloc_inner(size_t size) { return jpeg_calloc(1, size); }
+ void* __wrap_jpeg_calloc_align_inner(size_t size, int aligned) { return jpeg_calloc_align(size, aligned); }
+ }
++
++// 마지막 사진을 JPEG(품질 80, Explain과 같음)으로. 압축 버퍼는 PSRAM(12-photo-ram-sfx.patch의 --wrap), 결과 문자열도
++// 512바이트가 넘어 PSRAM에 잡힌다. 호출한 작업(MCP 도구)의 스택에서 압축한다.
++std::expected<std::string, std::string> EspVideo::EncodeJpeg() {
++    if (encoder_thread_.joinable()) {
++        encoder_thread_.join();
++    }
++    if (!frame_.data || frame_.len == 0) {
++        return std::unexpected("No camera frame captured");
++    }
++    uint16_t w = frame_.width ? frame_.width : 320;
++    uint16_t h = frame_.height ? frame_.height : 240;
++    uint8_t* out = nullptr;
++    size_t out_len = 0;
++    if (!image_to_jpeg(frame_.data, frame_.len, w, h, frame_.format, 80, &out, &out_len) || out == nullptr) {
++        return std::unexpected("Failed to encode JPEG");
++    }
++    std::string jpeg(reinterpret_cast<const char*>(out), out_len);
++    free(out);
++    ESP_LOGI(TAG, "Addon snapshot: jpeg_bytes=%u, internal_min=%u", static_cast<unsigned>(out_len),
++             static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)));
++    return jpeg;
++}
+--- a/xiaozhi-esp32/main/mcp_server.cc
++++ b/xiaozhi-esp32/main/mcp_server.cc
+@@ -113,6 +113,22 @@
+                     }
+                     return std::move(*result);
+                 });
++        // 사진을 따로 올리지 않고 이 대화 연결로 서버에 돌려준다(새 보안 연결 약 2.6초를 없앰).
++        // 설명은 서버가 고른 모델이 한다. 공식 take_photo는 그대로 둔다(서버 설정으로 되돌릴 수 있게).
++        AddTool("self.camera.snapshot",
++                "Take a photo and return it as a JPEG image to the server. The server explains it.",
++                PropertyList(),
++                [camera](const PropertyList& properties) -> ToolResult {
++                    TaskPriorityReset priority_reset(1);
++                    if (!camera->Capture()) {
++                        return std::unexpected("Failed to capture photo");
++                    }
++                    auto jpeg = camera->EncodeJpeg();
++                    if (!jpeg) {
++                        return std::unexpected(std::move(jpeg.error()));
++                    }
++                    return new ImageContent("image/jpeg", *jpeg);
++                });
+     }
+ #endif
+ 

@@ -1,0 +1,47 @@
+diff --git a/firmware/main/Kconfig.projbuild b/firmware/main/Kconfig.projbuild
+--- a/firmware/main/Kconfig.projbuild
++++ b/firmware/main/Kconfig.projbuild
+@@ -11,6 +11,19 @@ config STACKCHAN_SERVER_URL
+ 
+ endmenu
+ 
++menu "StackChan Avatar"
++
++config STACKCHAN_AVATAR_SKIN_PICTURE
++    bool "Use the picture-face skin (skins/picture) for the AI agent face"
++    default n
++    help
++        Draw the AI agent face from pre-rendered picture pieces (a base image
++        plus eye and mouth pieces) instead of the built-in line face.
++        Needs main/stackchan/avatar/skins/picture/assets/picture_assets.{c,h}.
++        Other apps keep the built-in face.
++
++endmenu
++
+ menu "Xiaozhi Assistant"
+ 
+ config OTA_URL
+diff --git a/firmware/main/hal/board/stackchan_display.cc b/firmware/main/hal/board/stackchan_display.cc
+--- a/firmware/main/hal/board/stackchan_display.cc
++++ b/firmware/main/hal/board/stackchan_display.cc
+@@ -251,7 +251,11 @@ void StackChanAvatarDisplay::SetupUI()
+ 
+     ESP_LOGI(TAG, "Creating Stack-chan Avatar...");
+ 
++#if CONFIG_STACKCHAN_AVATAR_SKIN_PICTURE
++    auto avatar = std::make_unique<PictureAvatar>();
++#else
+     auto avatar = std::make_unique<DefaultAvatar>();
++#endif
+     avatar->init(lv_screen_active());
+     avatar->getPanel()->onClick().connect([]() {
+         static uint32_t last_toggle_tick = 0;
+diff --git a/firmware/main/stackchan/avatar/avatar.h b/firmware/main/stackchan/avatar/avatar.h
+--- a/firmware/main/stackchan/avatar/avatar.h
++++ b/firmware/main/stackchan/avatar/avatar.h
+@@ -5,4 +5,5 @@
+  */
+ #pragma once
+ #include "skins/default/default.h"
++#include "skins/picture/picture.h"
+ #include "decorators/decorators.h"

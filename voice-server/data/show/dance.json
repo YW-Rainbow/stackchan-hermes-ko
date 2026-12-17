@@ -1,0 +1,17 @@
+{"id": "dance", "length_ms": 4000, "song_at_ms": 0, "outro_at_ms": 3500, "beats_ms": [500, 1000, 1500, 2000, 2500, 3000],
+ "events": [
+  [0, "face", {"emotion": "laughing"}],
+  [0, "led", {"r": 150, "g": 0, "b": 150}],
+  [0, "head", {"yaw": 0, "pitch": 0, "speed": 500, "at": 0}],
+  [500, "head", {"yaw": -45, "pitch": 20, "speed": 700, "at": 500}],
+  [1000, "head", {"pitch": 0, "speed": 700, "at": 1000}],
+  [1000, "fx", {"effect": "rainbow", "r": 0, "g": 0, "b": 0, "ms": 1000}],
+  [1500, "head", {"yaw": 45, "pitch": 20, "speed": 700, "at": 1500}],
+  [1500, "face", {"emotion": "happy"}],
+  [2000, "head", {"pitch": 0, "speed": 700, "at": 2000}],
+  [2500, "head", {"yaw": 0, "pitch": 30, "speed": 700, "at": 2500}],
+  [2500, "face", {"emotion": "surprised"}],
+  [3000, "head", {"pitch": 0, "speed": 700, "at": 3000}],
+  [3500, "head", {"yaw": 0, "pitch": 0, "speed": 400, "at": 3500}],
+  [3500, "face", {"emotion": "happy"}]
+ ]}

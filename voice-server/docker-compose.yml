@@ -1,0 +1,47 @@
+# xiaozhi-esp32-server 이미지에 스택찬 코드(custom/)를 얹어 띄운다. 관리 화면·MySQL·Redis 없이 서버 하나로 쓴다.
+# 설정: data/.config.yaml (data/config.example.yaml 을 복사해 채운다)
+# 환경 변수: 이 폴더의 .env 에 적는다(.env 는 저장소에 넣지 않는다). 쓰는 값은 README '설치' 절을 본다.
+# 바깥 공개 금지: 포트는 BIND_ADDR 주소에만 연다. 공유기 포트 열기·터널로 인터넷에 내놓지 않는다.
+name: xiaozhi-server
+services:
+  xiaozhi-esp32-server:
+    image: ghcr.io/xinnan-tech/xiaozhi-esp32-server:server_0.9.8
+    container_name: xiaozhi-esp32-server
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+      # 오래된 리눅스 커널에서 컨테이너가 뜨지 않을 때만 아래 줄을 켠다(시스템 호출 제한을 끈다)
+      # - seccomp:unconfined
+    environment:
+      - TZ=${TZ:-Asia/Seoul}
+      # 말하기(Azure Speech)·사진 설명·문지기 결정 모델 주소와 키. 설정에서 쓰는 것만 채운다
+      - AZURE_OPENAI_ENDPOINT=${AZURE_OPENAI_ENDPOINT:-}
+      - AZURE_OPENAI_API_KEY=${AZURE_OPENAI_API_KEY:-}
+      # 말하기(타입캐스트) 키. 설정에서 typecast 를 고를 때만 쓴다
+      - TYPECAST_API_KEY=${TYPECAST_API_KEY:-}
+    ports:
+      # 기본은 이 컴퓨터 안(127.0.0.1)에서만 열린다. 로봇이 같은 내부망에서 붙게 하려면 .env 에 BIND_ADDR=<이 컴퓨터의 내부망 주소>
+      - "${BIND_ADDR:-127.0.0.1}:8000:8000"   # 로봇 WebSocket
+      - "${BIND_ADDR:-127.0.0.1}:8003:8003"   # OTA(로봇이 처음 받는 주소)·사진 설명
+    volumes:
+      - ./data:/opt/xiaozhi-esp32-server/data
+      - ./tmp:/opt/xiaozhi-esp32-server/tmp
+      - ./models:/opt/xiaozhi-esp32-server/models/local:ro   # 듣기·목소리 판정 모델. 어떤 모델을 쓸지는 data/.config.yaml 에서 고른다
+      # 얹는 코드. 쓸지는 설정의 type(hermes, sherpa_ko, cache, azure, typecast, vision)으로 고른다
+      - ./custom/llm/hermes:/opt/xiaozhi-esp32-server/core/providers/llm/hermes:ro
+      - ./custom/stackchan:/opt/xiaozhi-esp32-server/core/stackchan:ro   # 이름·말한 사람 표시·문지기 등(듣기·두뇌 연결이 함께 쓴다)
+      - ./custom/asr/sherpa_ko.py:/opt/xiaozhi-esp32-server/core/providers/asr/sherpa_ko.py:ro
+      - ./custom/tts/cache.py:/opt/xiaozhi-esp32-server/core/providers/tts/cache.py:ro
+      - ./custom/tts/azure.py:/opt/xiaozhi-esp32-server/core/providers/tts/azure.py:ro
+      - ./custom/tts/typecast.py:/opt/xiaozhi-esp32-server/core/providers/tts/typecast.py:ro
+      - ./custom/vllm/vision.py:/opt/xiaozhi-esp32-server/core/providers/vllm/vision.py:ro
+    mem_limit: 1500m
+    memswap_limit: 1500m
+    networks:
+      - default
+      - hermes   # Hermes API 서버(설정 LLM.Hermes.base_url, 기본 http://hermes:8642)에 Docker 내부망으로 접속
+
+networks:
+  hermes:
+    external: true
+    name: ${HERMES_NETWORK:?HERMES_NETWORK 에 Hermes 가 붙은 Docker 네트워크 이름을 적는다(docker network ls)}

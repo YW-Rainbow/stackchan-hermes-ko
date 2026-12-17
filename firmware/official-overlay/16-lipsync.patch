@@ -1,0 +1,128 @@
+--- a/main/hal/hal.cpp
++++ b/main/hal/hal.cpp
+@@ -159,6 +159,7 @@
+             for (int i = 0; i < 5; i++) {
+                 vTaskDelay(pdMS_TO_TICKS(20));
+                 GetStackChan().motion().update();
++                hal_bridge::addon_lipsync_tick();   // 입 모양은 소리 크기로(60ms마다, 바뀔 때만 그림)
+             }
+         }
+ 
+--- a/main/hal/board/hal_bridge.h
++++ b/main/hal/board/hal_bridge.h
+@@ -55,6 +55,7 @@
+ void start_xiaozhi_app();
+ bool is_xiaozhi_ready();
+ bool is_xiaozhi_idle();
++void addon_lipsync_tick();   // 소리 크기로 입 모양(LVGL 잠금을 쥔 채 20ms마다 부른다)
+ XiaozhiConfig_t get_xiaozhi_config();
+ void set_xiaozhi_config(const XiaozhiConfig_t& config);
+ 
+--- a/main/hal/board/stackchan_display.cc
++++ b/main/hal/board/stackchan_display.cc
+@@ -17,6 +17,8 @@
+ #include <stackchan/stackchan.h>
+ #include <assets/lang_config.h>
+ #include <hal/hal.h>
++#include <esp_timer.h>
++#include <atomic>
+ 
+ using namespace stackchan;
+ using namespace stackchan::avatar;
+@@ -763,6 +765,40 @@
+     return _is_xiaozhi_idle;
+ }
+ 
++// 소리 크기로 입 모양 고르기. 스피커로 보낸 소리 크기(audio_service.cc)를 60ms마다 읽어
++// 조용하면 다문 입, 작으면 작게 말하는 입, 크면 크게 말하는 입(그림 얼굴 스킨: 12 이상 작게, 50 이상 크게).
++// 기준값은 말하기(TTS) 목소리 소리 조각 2,056개(60ms)를 재서 정했다: 말소리 구간 중앙값 약 2,500.
++extern std::atomic<int> g_addon_out_level;
++extern std::atomic<int64_t> g_addon_out_at_us;
++std::atomic<bool> addon_lip_on_{false};
++
++void hal_bridge::addon_lipsync_tick()
++{
++    static int64_t next_us = 0;
++    static int last_weight = -1;
++    if (!addon_lip_on_.load()) {
++        last_weight = -1;
++        return;
++    }
++    int64_t now = esp_timer_get_time();
++    if (now < next_us) {
++        return;
++    }
++    next_us   = now + 60000;
++    int level = g_addon_out_level.load(std::memory_order_relaxed);
++    if (now - g_addon_out_at_us.load(std::memory_order_relaxed) > 150000) {
++        level = 0;   // 150ms 넘게 내보낸 소리가 없다 = 쉬는 중(맞장구 뒤 답 기다림, 문장 사이)
++    }
++    int weight = level < 350 ? 0 : (level < 2800 ? 30 : 70);
++    if (weight == last_weight) {
++        return;   // 바뀔 때만 다시 그린다(말하는 동안 화면 일을 늘리지 않게)
++    }
++    last_weight = weight;
++    if (GetStackChan().hasAvatar()) {
++        GetStackChan().avatar().mouth().setWeight(weight);
++    }
++}
++
+ void StackChanAvatarDisplay::SetStatus(const char* status)
+ {
+     // ESP_LOGE(TAG, "SetStatus: %s", status);
+@@ -784,6 +820,9 @@
+         AddonWake(false);
+     }
+     addon_speaking_ = false;
++    if (addon_lip_on_.exchange(false)) {
++        avatar.mouth().setWeight(0);   // 말하기가 끝나면 입을 닫는다
++    }
+ 
+     if (strcmp(status, Lang::Strings::LISTENING) == 0) {
+         if (speaking_modifier_id_ >= 0) {
+@@ -812,9 +851,9 @@
+         }
+ 
+     } else if (strcmp(status, Lang::Strings::SPEAKING) == 0) {
+-        if (speaking_modifier_id_ < 0) {
+-            speaking_modifier_id_ = stackchan.addModifier(std::make_unique<SpeakingModifier>(0, 180, false));
+-        }
++        // 공식 SpeakingModifier(0.18초마다 무작위로 입 여닫기)를 쓰지 않고 실제 소리 크기로 입을 움직인다
++        // (hal_bridge::addon_lipsync_tick). 맞장구 뒤 답을 기다리는 동안 소리 없이 입만 움직이던 것이 없어진다.
++        addon_lip_on_.store(true);
+ 
+         // 말하는 중: 방금 받은 감정 색(감정이 없으면 파랑). 말하는 동안에는 바꾸지 않고 답의 첫 소리 직전에만
+         addon_speaking_ = true;
+--- a/xiaozhi-esp32/main/audio/audio_service.cc
++++ b/xiaozhi-esp32/main/audio/audio_service.cc
+@@ -1,6 +1,13 @@
+ #include "audio_service.h"
+ #include <esp_log.h>
+ #include <cstring>
++#include <atomic>
++#include <cstdlib>
++
++// 입 모양을 실제 소리에 맞추려고 스피커로 내보내는 소리의 크기(표본 절댓값 평균)와 시각을 남긴다.
++// 스택찬 화면 쪽(stackchan_display.cc addon_lipsync_tick)이 읽는다. 공식은 말하는 동안 0.18초마다 입을 무작위로 여닫았다.
++std::atomic<int> g_addon_out_level{0};
++std::atomic<int64_t> g_addon_out_at_us{0};
+ 
+ #define RATE_CVT_CFG(_src_rate, _dest_rate, _channel)                                        \
+     (esp_ae_rate_cvt_cfg_t) {                                                                \
+@@ -348,6 +355,16 @@
+             callbacks_.on_playback_progress(task.playback_id, task.media_position_ms);
+         }
+ 
++        {
++            const auto& pcm = task.pcm;
++            int64_t sum = 0;
++            for (size_t i = 0; i < pcm.size(); i += 2) {   // 한 칸 건너 더해도 충분하다(60ms에 약 720번)
++                sum += std::abs(static_cast<int>(pcm[i]));
++            }
++            size_t n = (pcm.size() + 1) / 2;
++            g_addon_out_level.store(n ? static_cast<int>(sum / static_cast<int64_t>(n)) : 0, std::memory_order_relaxed);
++            g_addon_out_at_us.store(esp_timer_get_time(), std::memory_order_relaxed);
++        }
+         codec_->OutputData(task.pcm);
+ 
+         /* Update the last output time */

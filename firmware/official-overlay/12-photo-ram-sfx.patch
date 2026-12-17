@@ -1,0 +1,187 @@
+--- a/xiaozhi-esp32/main/application.h
++++ b/xiaozhi-esp32/main/application.h
+@@ -151,6 +151,12 @@
+     bool aborted_ = false;
+     bool assets_version_checked_ = false;
+     bool play_popup_on_listening_ = false;  // Flag to play popup sound after state changes to listening
++    // 효과음: 대기로 바뀐 뒤 낼 소리(터치로 대기 = 솔미, 의도하지 않은 끊김 = 미미♭레)와
++    // 끊김 소리를 한 번만 내기 위한 마지막 시각(연결 닫힘과 오류가 잇달아 와도 한 번)
++    std::string_view pending_idle_sound_;
++    int64_t addon_disconnect_ms_ = -100000;
++    bool AddonRecentDisconnect() const;
++    std::string_view AddonDisconnectSound();
+     bool pending_listening_start_ = false;  // Waiting for playback to drain before starting listening (auto mode)
+     int clock_ticks_ = 0;
+     TaskHandle_t activation_task_handle_ = nullptr;
+--- a/xiaozhi-esp32/main/application.cc
++++ b/xiaozhi-esp32/main/application.cc
+@@ -151,11 +151,11 @@
+                 break;
+             case NetworkEvent::ModemErrorNoSim:
+                 Alert(Lang::Strings::ERROR, Lang::Strings::PIN_ERROR, "warning",
+-                      Lang::Sounds::OGG_ERR_PIN);
++                      Lang::Sounds::OGG_EXCLAMATION);  // SIM 음성 안내 빼기(Wi-Fi 기기)
+                 break;
+             case NetworkEvent::ModemErrorRegDenied:
+                 Alert(Lang::Strings::ERROR, Lang::Strings::REG_ERROR, "warning",
+-                      Lang::Sounds::OGG_ERR_REG);
++                      Lang::Sounds::OGG_EXCLAMATION);
+                 break;
+             case NetworkEvent::ModemErrorInitFailed:
+                 Alert(Lang::Strings::ERROR, Lang::Strings::MODEM_INIT_ERROR, "warning",
+@@ -189,12 +189,18 @@
+         auto bits = xEventGroupWaitBits(event_group_, ALL_EVENTS, pdTRUE, pdFALSE, portMAX_DELAY);
+ 
+         if (bits & MAIN_EVENT_ERROR) {
+-            if (GetDeviceState() == kDeviceStateNotifying) {
++            auto err_state = GetDeviceState();
++            if (err_state == kDeviceStateNotifying) {
+                 StopNotification();
+             }
+             SetDeviceState(kDeviceStateIdle);
+-            Alert(Lang::Strings::ERROR, last_error_message_.c_str(), "cancel",
+-                  Lang::Sounds::OGG_EXCLAMATION);
++            // 대화 중(연결·듣기·말하기)에 난 오류는 '의도하지 않은 끊김' 소리, 방금 낸 뒤면 소리 없음
++            bool in_chat = err_state == kDeviceStateConnecting || err_state == kDeviceStateListening ||
++                           err_state == kDeviceStateSpeaking;
++            std::string_view err_sound = AddonRecentDisconnect() ? std::string_view{}
++                                         : in_chat               ? AddonDisconnectSound()
++                                                                 : Lang::Sounds::OGG_EXCLAMATION;
++            Alert(Lang::Strings::ERROR, last_error_message_.c_str(), "cancel", err_sound);
+         }
+ 
+         if (bits & MAIN_EVENT_NETWORK_CONNECTED) {
+@@ -577,6 +583,10 @@
+         Schedule([this]() {
+             auto display = Board::GetInstance().GetDisplay();
+             display->SetChatMessage("system", "");
++            auto st = GetDeviceState();
++            if (st == kDeviceStateConnecting || st == kDeviceStateListening || st == kDeviceStateSpeaking) {
++                pending_idle_sound_ = AddonDisconnectSound();   // 대화 중 끊김
++            }
+             SetDeviceState(kDeviceStateIdle);
+         });
+     });
+@@ -785,6 +795,7 @@
+     }
+ 
+     if (state == kDeviceStateIdle) {
++        play_popup_on_listening_ = true;   // 화면을 눌러 듣기 시작할 때만 '미솔'(답 뒤 자동 듣기는 소리 없음)
+         ListeningMode mode = GetDefaultListeningMode();
+         if (!protocol_->IsAudioChannelOpened()) {
+             SetDeviceState(kDeviceStateConnecting);
+@@ -794,8 +805,10 @@
+         }
+         SetListeningMode(mode);
+     } else if (state == kDeviceStateSpeaking) {
++        play_popup_on_listening_ = true;   // 말을 끊고 듣기로 갈 때도 '미솔'
+         AbortSpeaking(kAbortReasonNone);
+     } else if (state == kDeviceStateListening) {
++        pending_idle_sound_ = Lang::Sounds::OGG_SFX_IDLE;   // 화면을 눌러 대기로 = '솔미'
+         // 대화를 끝내는 터치는 듣기만 멈추고 연결은 남긴다. 다음 터치 때 다시 연결하지 않아
+         // 초록불이 바로 켜진다. 연결은 잠들 때(CloseAudioChannelForSleep) 닫는다.
+         protocol_->SendStopListening();
+@@ -827,6 +840,7 @@
+             // Return to idle so the device is not stuck in the connecting
+             // state (not every failure path reports a network error)
+             board.SetPowerSaveLevel(PowerSaveLevel::LOW_POWER);
++            play_popup_on_listening_ = false;   // 못 열었으면 다음 자동 듣기에 '미솔'이 남지 않게
+             SetDeviceState(kDeviceStateIdle);
+             return;
+         }
+@@ -1013,6 +1027,10 @@
+             }
+             audio_service_.EnableVoiceProcessing(false);
+             audio_service_.EnableWakeWordDetection(true);
++            if (!pending_idle_sound_.empty()) {   // 대기로 바뀐 뒤 소리(음성 처리를 끈 다음에 내야 지워지지 않음)
++                audio_service_.PlaySound(pending_idle_sound_);
++                pending_idle_sound_ = {};
++            }
+             break;
+         case kDeviceStateConnecting:
+             display->SetStatus(Lang::Strings::CONNECTING);
+@@ -1079,8 +1097,20 @@
+     // Play popup sound after ResetDecoder (in EnableVoiceProcessing) has been called
+     if (play_popup_on_listening_) {
+         play_popup_on_listening_ = false;
+-        audio_service_.PlaySound(Lang::Sounds::OGG_POPUP);
++        audio_service_.PlaySound(Lang::Sounds::OGG_SFX_LISTEN);   // 미솔
++    }
++}
++
++bool Application::AddonRecentDisconnect() const {
++    return esp_timer_get_time() / 1000 - addon_disconnect_ms_ < 3000;
++}
++
++std::string_view Application::AddonDisconnectSound() {
++    if (AddonRecentDisconnect()) {
++        return {};
+     }
++    addon_disconnect_ms_ = esp_timer_get_time() / 1000;
++    return Lang::Sounds::OGG_SFX_DISCONNECT;
+ }
+ 
+ void Application::ConfigureWakeWordForListening() {
+--- a/xiaozhi-esp32/main/boards/common/esp_video.cc
++++ b/xiaozhi-esp32/main/boards/common/esp_video.cc
+@@ -1,6 +1,7 @@
+ #include "sdkconfig.h"
+ 
+ #include <esp_heap_caps.h>
++#include <esp_pthread.h>
+ #include <esp_timer.h>
+ #include <errno.h>
+ #include <fcntl.h>
+@@ -989,6 +990,18 @@
+     } memory_report{log_memory};
+     log_memory("encode_start");
+     bool encoded = false;
++    // 압축 작업의 스택(3KB)을 내부 RAM 대신 PSRAM에 둔다. 사진 압축 순간 내부 RAM 최저가 약 0.7KB까지
++    // 떨어졌다. 이 설정은 이 스레드에서 만드는 스레드에만 걸리고, 만든 뒤 기본값으로 되돌린다.
++    esp_pthread_cfg_t addon_cfg = esp_pthread_get_default_config();
++    addon_cfg.stack_alloc_caps = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
++    addon_cfg.thread_name = "jpeg_enc";
++    esp_pthread_set_cfg(&addon_cfg);
++    struct AddonPthreadRestore {
++        ~AddonPthreadRestore() {
++            esp_pthread_cfg_t d = esp_pthread_get_default_config();
++            esp_pthread_set_cfg(&d);
++        }
++    } addon_pthread_restore;
+     try {
+         encoder_thread_ = std::thread([this, jpeg_queue, &encoded]() {
+             uint16_t w = frame_.width ? frame_.width : 320;
+@@ -1194,3 +1207,14 @@
+     http->Close();
+     return std::unexpected("Image service response timed out");
+ }
++
++// esp_new_jpeg(닫힌 라이브러리)는 작업 버퍼를 jpeg_calloc_inner / jpeg_calloc_align_inner로 잡는데,
++// 이 둘은 내부 RAM을 먼저 쓰고 모자랄 때만 PSRAM을 쓴다(README: 인코더 약 10KB DRAM). 사진 압축 순간 내부 RAM이
++// 바닥나 다른 작업(Wi-Fi·TLS)이 위험해지므로 링커 --wrap(main/CMakeLists.txt)으로 PSRAM 먼저 쓰는 판에 잇는다.
++// 속도는 조금 느려질 수 있다(320x240 한 장 약 0.1초였음).
++extern "C" {
++void* jpeg_calloc(size_t n, size_t size);
++void* jpeg_calloc_align(size_t size, int aligned);
++void* __wrap_jpeg_calloc_inner(size_t size) { return jpeg_calloc(1, size); }
++void* __wrap_jpeg_calloc_align_inner(size_t size, int aligned) { return jpeg_calloc_align(size, aligned); }
++}
+--- a/main/CMakeLists.txt
++++ b/main/CMakeLists.txt
+@@ -299,6 +299,9 @@
+     list(APPEND SOURCES "${XIAOZHI_MAIN_DIR}/boards/common/esp32_camera.cc")
+ endif()
+ 
++# 사진 압축 작업 버퍼를 내부 RAM 대신 PSRAM 먼저(esp_video.cc의 __wrap_* 참고)
++set(ADDON_JPEG_WRAP "-Wl,--wrap=jpeg_calloc_inner" "-Wl,--wrap=jpeg_calloc_align_inner")
++
+ idf_component_register(SRCS ${SOURCES}
+                     EMBED_FILES ${LANG_SOUNDS} ${COMMON_SOUNDS}
+                     INCLUDE_DIRS ${INCLUDE_DIRS}
+@@ -557,3 +560,6 @@
+ else()
+     message(STATUS "Assets partition not found, using v1 partition table")
+ endif()
++
++# 위 ADDON_JPEG_WRAP을 최종 링크에 건다
++target_link_options(${COMPONENT_LIB} INTERFACE ${ADDON_JPEG_WRAP})

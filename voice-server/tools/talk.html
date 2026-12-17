@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>스택찬 음성 시험</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{font-family:system-ui,sans-serif;max-width:720px;margin:24px auto;padding:0 16px;color:#222}
+h1{font-size:20px}input{width:100%;padding:6px;font-size:14px}
+#talk{font-size:22px;padding:18px;width:100%;margin:14px 0;border-radius:12px;border:0;background:#2b6cb0;color:#fff;cursor:pointer}
+#talk.on{background:#c53030}#talk:disabled{background:#999}
+#log div{padding:6px 8px;border-bottom:1px solid #eee}.me{color:#2b6cb0}.bot{color:#222}.t{color:#888;font-size:12px}
+.sys{color:#a0a0a0;font-size:13px}
+</style></head><body>
+<h1>스택찬 음성 시험 (로봇 대신 이 화면으로)</h1>
+<label>서버 주소 <input id="url" placeholder="ws://&lt;서버 주소&gt;:8000/xiaozhi/v1/" size="36"></label>
+<button id="talk" disabled>연결 중…</button>
+<div class="sys">버튼(또는 스페이스바)을 누르고 말한 뒤, 다시 누르면 스택찬이 답합니다. Chrome·Edge에서 이 파일을 열어 주세요.</div>
+<div id="log"></div>
+<script>
+const $ = s => document.querySelector(s), log = $('#log'), btn = $('#talk');
+const FRAME = 960; // 16kHz 60ms
+let sent = 0, peak = 0, ts2 = 0, ws, ctx, enc, dec, mic, node, listening = false, playAt = 0, tStop = 0, firstAudio = false, ts = 0, pcmBuf = [];
+
+function line(cls, text) {
+  const d = document.createElement('div'); d.className = cls; d.textContent = text; log.prepend(d); return d;
+}
+const sec = () => tStop ? ((performance.now() - tStop) / 1000).toFixed(1) + '초' : '';
+
+async function setupAudio() {
+  ctx = new AudioContext({sampleRate: 16000});
+  enc = new AudioEncoder({
+    output: c => { const b = new Uint8Array(c.byteLength); c.copyTo(b); if (ws.readyState === 1) { ws.send(b); sent++; } },
+    error: e => line('sys', '인코더 오류: ' + e)});
+  const ok = await AudioEncoder.isConfigSupported({codec: 'opus', sampleRate: 16000, numberOfChannels: 1, bitrate: 24000});
+  if (!ok.supported) line('sys', '이 브라우저는 Opus 녹음을 지원하지 않아요. PC의 Chrome·Edge로 열어 주세요.');
+  enc.configure({codec: 'opus', sampleRate: 16000, numberOfChannels: 1, bitrate: 24000, opus: {frameDuration: 60000}});
+  dec = new AudioDecoder({
+    output: a => {
+      const f = new Float32Array(a.numberOfFrames); a.copyTo(f, {planeIndex: 0, format: 'f32-planar'});
+      const buf = ctx.createBuffer(1, f.length, a.sampleRate); buf.copyToChannel(f, 0);
+      const s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination);
+      playAt = Math.max(playAt, ctx.currentTime + 0.05); s.start(playAt); playAt += buf.duration; a.close();
+    }, error: e => line('sys', '디코더 오류: ' + e)});
+  dec.configure({codec: 'opus', sampleRate: 16000, numberOfChannels: 1});
+  const stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1, echoCancellation: true, noiseSuppression: true}});
+  mic = ctx.createMediaStreamSource(stream);
+  node = ctx.createScriptProcessor(1024, 1, 1);
+  node.onaudioprocess = e => {
+    if (!listening) return;
+    const ch = e.inputBuffer.getChannelData(0);
+    for (const v of ch) peak = Math.max(peak, Math.abs(v));
+    pcmBuf.push(...ch);
+    while (pcmBuf.length >= FRAME) {
+      const chunk = new Float32Array(pcmBuf.splice(0, FRAME));
+      enc.encode(new AudioData({format: 'f32', sampleRate: 16000, numberOfFrames: FRAME, numberOfChannels: 1, timestamp: ts, data: chunk}));
+      ts += 60000;
+    }
+  };
+  mic.connect(node); node.connect(ctx.destination);
+}
+
+// 서버 주소: 지난번에 쓴 주소, 없으면 이 페이지를 연 컴퓨터 주소(8000번). 입력 칸에서 고치면 이 브라우저에 기억한다.
+$('#url').value = localStorage.talkUrl || (location.hostname ? 'ws://' + location.hostname + ':8000/xiaozhi/v1/' : '');
+
+function connect() {
+  localStorage.talkUrl = $('#url').value.trim();
+  const id = localStorage.devId || (localStorage.devId = 'web-' + Math.random().toString(16).slice(2, 10));
+  try {
+    ws = new WebSocket($('#url').value + '?device-id=' + id + '&client-id=' + id);
+  } catch (e) {
+    btn.textContent = '연결 차단됨';
+    line('sys', '브라우저가 음성 서버 연결(ws://)을 막았어요. 주소창 왼쪽 아이콘 → 사이트 설정 → "안전하지 않은 콘텐츠"를 "허용"으로 바꾸고 새로고침해 주세요. "로컬 네트워크 접근"을 물으면 허용해 주세요.');
+    return;
+  }
+  ws.binaryType = 'arraybuffer';
+  ws.onopen = () => ws.send(JSON.stringify({type: 'hello', version: 1, transport: 'websocket',
+    audio_params: {format: 'opus', sample_rate: 16000, channels: 1, frame_duration: 60}}));
+  ws.onclose = () => { btn.disabled = true; btn.textContent = '연결 끊김: 새로고침해 주세요'; };
+  ws.onerror = () => line('sys', '연결 실패: 서버 주소와 네트워크 연결을 확인해 주세요.');
+  let botLine = null;
+  ws.onmessage = ev => {
+    if (ev.data instanceof ArrayBuffer) {
+      if (!firstAudio) { firstAudio = true; line('t', '첫 소리 ' + sec()); }
+      dec.decode(new EncodedAudioChunk({type: 'key', timestamp: (ts2 += 60000), data: ev.data})); return;
+    }
+    const m = JSON.parse(ev.data);
+    if (m.type === 'hello') { btn.disabled = false; btn.textContent = '🎙️ 말하기'; line('sys', '연결됨'); }
+    else if (m.type === 'stt') { line('me', '나: ' + m.text + '   (' + sec() + ')'); botLine = null; }
+    else if (m.type === 'tts' && m.state === 'sentence_start') {
+      if (!botLine) botLine = line('bot', '스택찬: ');
+      botLine.textContent += m.text + ' ';
+    } else if (m.type === 'tts' && m.state === 'stop') { line('t', '답 끝 ' + sec()); }
+  };
+}
+
+async function toggle() {
+  if (btn.disabled) return;
+  if (!ctx) await setupAudio();
+  await ctx.resume();
+  if (!listening) {
+    playAt = 0; firstAudio = false; tStop = 0; pcmBuf = []; sent = 0; peak = 0;
+    ws.send(JSON.stringify({type: 'abort'}));
+    ws.send(JSON.stringify({type: 'listen', state: 'start', mode: 'manual'}));
+    listening = true; btn.classList.add('on'); btn.textContent = '⏹️ 다 말했어요';
+  } else {
+    listening = false; await enc.flush();
+    ws.send(JSON.stringify({type: 'listen', state: 'stop'}));
+    line('t', '보낸 소리 ' + sent + '조각 (' + (sent * 0.06).toFixed(1) + '초), 마이크 최대 크기 ' + peak.toFixed(2) + (peak < 0.01 ? ' (마이크 소리가 안 들어와요)' : ''));
+    tStop = performance.now(); btn.classList.remove('on'); btn.textContent = '🎙️ 말하기';
+  }
+}
+btn.onclick = toggle;
+document.onkeydown = e => { if (e.code === 'Space' && e.target.tagName !== 'INPUT') { e.preventDefault(); if (!e.repeat) toggle(); } };
+if (!('AudioEncoder' in window)) line('sys', '이 브라우저는 지원하지 않아요. Chrome이나 Edge로 열어 주세요.');
+else connect();
+</script></body></html>

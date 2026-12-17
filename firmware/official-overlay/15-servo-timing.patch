@@ -1,0 +1,41 @@
+--- a/main/hal/hal.cpp
++++ b/main/hal/hal.cpp
+@@ -154,7 +154,12 @@
+         LvglLockGuard lock;
+ 
+         if (!hal_bridge::is_xiaozhi_idle()) {
+-            vTaskDelay(pdMS_TO_TICKS(100));
++            // 공식은 대화 중 여기서 100ms를 한 번에 쉬어, 고개가 약 120ms마다 한 칸(0.02초어치)씩만 움직였다
++            // (실측: 쫙 명령 1.3초 뒤에야 도착, 찔끔찔끔·모터 소리). 쉬는 시간은 그대로 두고 20ms마다 고개만 움직인다.
++            for (int i = 0; i < 5; i++) {
++                vTaskDelay(pdMS_TO_TICKS(20));
++                GetStackChan().motion().update();
++            }
+         }
+ 
+         GetStackChan().update();
+--- a/main/stackchan/motion/servo.cpp
++++ b/main/stackchan/motion/servo.cpp
+@@ -38,14 +38,19 @@
+ void Servo::update()
+ {
+     // Keep update in at most 50Hz
+-    if (GetHAL().millis() - _last_tick < 20) {
++    uint32_t now = GetHAL().millis();
++    if (now - _last_tick < 20) {
+         return;
+     }
+-    _last_tick = GetHAL().millis();
++    // 실제로 지난 시간만큼 움직인다(공식은 늘 0.02초로 쳐서, 덜 불리면 그만큼 느려졌다). 용수철 계산은 해석식이라
++    // 큰 dt에도 튀지 않는다. 오래 쉬었다 처음 불릴 때 한 번에 건너뛰지 않게 0.1초로 묶는다.
++    float dt  = (_last_tick == 0) ? 0.02f : (now - _last_tick) / 1000.0f;
++    dt        = dt > 0.1f ? 0.1f : dt;
++    _last_tick = now;
+ 
+     // Apply animation
+     if (!_angle_anim.done()) {
+-        _angle_anim.updateWithDelta(0.02f);  // Fixed delta time for consistency
++        _angle_anim.updateWithDelta(dt);
+         set_angle_impl(static_cast<int>(_angle_anim.directValue()));
+     }
+ 

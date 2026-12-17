@@ -1,0 +1,25 @@
+# 키와 서버 주소가 든 설정
+.env
+**/.env
+voice-server/data/.config.yaml
+sdkconfig.defaults.local
+
+# 목소리 등록 파일, 대화 소리, 미리 만든 말소리
+voice-server/tmp/
+voice-server/data/speaker/
+voice-server/data/tts-cache/
+voice-server/**/*.wav
+voice-server/**/*.mp3
+voice-server/**/*.ogg
+voice-server/**/*.opus
+
+# 받아서 쓰는 모델
+voice-server/models/
+
+# 빌드 결과, 펌웨어 백업, 기록
+firmware/official-overlay/main/stackchan/avatar/skins/*/assets/
+*.bin
+*.log
+__pycache__/
+*.pyc
+node_modules/

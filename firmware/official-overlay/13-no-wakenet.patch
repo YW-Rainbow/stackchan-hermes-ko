@@ -1,0 +1,15 @@
+--- a/xiaozhi-esp32/main/audio/engines/afe_audio_engine.cc
++++ b/xiaozhi-esp32/main/audio/engines/afe_audio_engine.cc
+@@ -80,6 +80,12 @@
+         }
+     }
+ 
++    // 깨우는 말은 쓰지 않는다. 꺼 둔 채로도 WakeNet('Hi StackChan')이 AFE에 함께 만들어져
++    // 대화 시작 때 내부 메모리를 썼다(AFE 생성 전후 27KB→15KB). 모델을 고르지 않아 AFE를 AEC·VAD만으로 만든다.
++    // 한국어 깨우는 말이 생기면 이 두 줄을 지우고 다시 검토한다.
++    wakenet_model_name = nullptr;
++    multinet_model_name = nullptr;
++
+     if (multinet_model_name != nullptr) {
+         wake_detector_ = WakeDetector::kMultiNet;
+         custom_wake_word_ = std::make_unique<CustomWakeWord>();
