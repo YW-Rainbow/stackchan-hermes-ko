@@ -21,6 +21,8 @@ If Hermes cannot run Docker, it can prepare the configuration and explain what t
 
 ## Watch the demo
 
+🔊 Unmute the video to hear StackChan's voice.
+
 https://github.com/user-attachments/assets/bb8ee31d-f10e-45dc-8169-d8f5207e16e6
 
 [▶ Watch the StackChan demo on YouTube Shorts](https://youtube.com/shorts/72ZBuH_VsA0?si=UL2eASvVkIaO4ygm)
