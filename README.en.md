@@ -21,7 +21,9 @@ If Hermes cannot run Docker, it can prepare the configuration and explain what t
 
 ## Watch the demo
 
-[Demo video (YouTube Shorts)](https://youtube.com/shorts/72ZBuH_VsA0?si=UL2eASvVkIaO4ygm)
+https://github.com/user-attachments/assets/bb8ee31d-f10e-45dc-8169-d8f5207e16e6
+
+[▶ Watch the StackChan demo on YouTube Shorts](https://youtube.com/shorts/72ZBuH_VsA0?si=UL2eASvVkIaO4ygm)
 
 The face artwork and voice in the video are the author's personal settings. This repository ships the sample face below, and you choose the voice yourself.
 

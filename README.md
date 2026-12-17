@@ -21,7 +21,9 @@ Hermes가 Docker를 직접 실행할 수 없다면 설정을 준비하고, 사�
 
 ## 시연 영상을 볼 수 있습니다
 
-[시연 영상(YouTube Shorts)](https://youtube.com/shorts/72ZBuH_VsA0?si=UL2eASvVkIaO4ygm)
+https://github.com/user-attachments/assets/bb8ee31d-f10e-45dc-8169-d8f5207e16e6
+
+[▶ 스택이 시연 영상 보기 (YouTube Shorts)](https://youtube.com/shorts/72ZBuH_VsA0?si=UL2eASvVkIaO4ygm)
 
 영상 속 얼굴 그림과 목소리는 만든 사람의 개인 설정입니다. 이 저장소는 아래 샘플 얼굴을 제공하고, 목소리는 설치하는 사람이 고릅니다.
 
