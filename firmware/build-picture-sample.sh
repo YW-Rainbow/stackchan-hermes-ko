@@ -79,12 +79,24 @@ CONFIG_OTA_URL="http://example.invalid/xiaozhi/ota/"
 CONFIG_STACKCHAN_SERVER_URL="http://example.invalid"
 CONFIG_LANGUAGE_KO_KR=y
 CONFIG_STACKCHAN_AVATAR_SKIN_PICTURE=y
+CONFIG_USE_DEVICE_AEC=y
 EOF
-if [[ -f "$FWD/build/sdkconfig" ]]; then   # 이미 만든 sdkconfig 에는 기본값이 다시 닿지 않는다
-  grep -q '^CONFIG_STACKCHAN_AVATAR_SKIN_PICTURE=y' "$FWD/build/sdkconfig" ||
-    { echo "멈춤: $FWD/build/sdkconfig 에 스킨 설정이 없다. 그 파일을 지우고 다시 돈다."; exit 2; }
+if ! grep -A 15 '^config USE_DEVICE_AEC$' "$FWD/main/Kconfig.projbuild" | grep -q BOARD_TYPE_M5STACK_STACK_CHAN; then
+  echo "멈춤: 기기 반향 제거 패치가 없습니다. 기존 소스는 보존하고 새 공식 사본에서 시작하세요."; exit 2
+fi
+if [[ -f "$FWD/sdkconfig" ]]; then
+  for flag in CONFIG_STACKCHAN_AVATAR_SKIN_PICTURE CONFIG_USE_DEVICE_AEC; do
+    grep -qx "$flag=y" "$FWD/sdkconfig" ||
+      { echo "멈춤: firmware/sdkconfig에 $flag 설정이 없습니다. 기존 설정을 백업한 뒤 새 빌드를 준비하세요."; exit 2; }
+  done
+  grep -Fxq 'CONFIG_OTA_URL="http://example.invalid/xiaozhi/ota/"' "$FWD/sdkconfig" ||
+    { echo "멈춤: 기존 sdkconfig의 주소가 샘플과 다릅니다. 별도 사본에서 빌드하세요."; exit 2; }
 fi
 bash "$HERE/build-official-stackchan.sh" build 2>&1 | tee "$ESP_HOME/build.log"
+for flag in CONFIG_STACKCHAN_AVATAR_SKIN_PICTURE CONFIG_USE_DEVICE_AEC; do
+  grep -Fxq "#define $flag 1" "$FWD/build/config/sdkconfig.h" ||
+    { echo "멈춤: 빌드에 $flag 설정이 반영되지 않았습니다."; exit 2; }
+done
 BIN="$FWD/build/stack-chan.bin"
 [[ -f "$BIN" ]] || { echo "멈춤: $BIN 이 없다"; exit 1; }
 echo "결과: $BIN $(stat -c %s "$BIN") 바이트, 미리보기 $ESP_HOME/preview.png"

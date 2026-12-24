@@ -16,6 +16,7 @@
 | 8 | `15-servo-timing.patch` | `firmware` | 대화 중에도 20ms마다 고개를 실제 지난 시간만큼 움직이기 |
 | 9 | `16-lipsync.patch` | `firmware` | 스피커로 내보내는 소리 크기로 입 모양 고르기 |
 | 10 | `17-faces.patch` | `firmware` | 화난 얼굴, 어지러운 얼굴(말하는 동안 7색 불빛) 더하기 |
+| 11 | `18-device-aec.patch` | `firmware` | StackChan에서도 기기 반향 제거를 선택할 수 있게 합니다. 실제 사용 여부는 `CONFIG_USE_DEVICE_AEC`로 정합니다 |
 
 - 기기 쪽에 더한 코드는 `namespace sc_picture_ext`에 둡니다. 공식 코드에 이미 `stackchan::addon`(`json/json_helper.h`, `addons/neon_light/neon_light.h`)이 있어서 `addon`이라는 이름을 쓰면 `head_pet.h`·`stackchan_display.cc`에서 'reference to addon is ambiguous' 빌드 오류가 납니다.
 - `esp-ml307-psram-tasks.patch`: 대화 연결(wss)이 열린 채 두 번째 https 연결(사진 올리기)을 열 때, 내부 RAM이 조각나 `Failed to create receive task`가 나던 문제를 고칩니다. 관리 부품을 직접 고치면 해시 검사에 걸리므로 적용 도구가 `managed_components/78__esp-ml307`을 `components/78__esp-ml307`로 복사한 뒤 사본에 적용합니다(빌드는 'Using component placed at …'로 사본을 씁니다). 받기 작업은 끝나면 멈춰 있고 `Disconnect()`가 `vTaskDeleteWithCaps`로 지웁니다. 작업이 스스로 지우면 IDF가 내부 RAM에 정리 작업을 만들다 실패할 때 abort 합니다. 받기 작업 안에서는 저장장치에 쓰지 않습니다(MCP 도구와 서버 메시지 처리는 메인 작업으로 넘깁니다).
@@ -45,6 +46,6 @@
 1. 공식 저장소를 받고 `firmware/`에서 `python3 fetch_repos.py`로 의존 저장소를 받습니다. 관리 부품을 받으려면 `idf.py reconfigure`를 한 번 합니다.
 2. `../tools/apply-picture-overlay.sh check <공식 저장소>`가 통과하면 `apply`를 합니다.
 3. 그림 조각을 만듭니다: `node faces/sample/make_skin.mjs <공식 firmware>/main/stackchan/avatar/skins/picture/assets [미리보기.png]`.
-4. `sdkconfig.defaults.local`에 `CONFIG_STACKCHAN_AVATAR_SKIN_PICTURE=y`를 넣고 빌드합니다(`../build-official-stackchan.sh`). 이미 만들어진 `sdkconfig`가 있으면 거기에도 같은 줄을 넣습니다.
+4. `sdkconfig.defaults.local`에 `CONFIG_STACKCHAN_AVATAR_SKIN_PICTURE=y`와 `CONFIG_USE_DEVICE_AEC=y`를 넣고 [빌드 안내](../README.md)를 따릅니다. 기존 `sdkconfig`를 그대로 쓰면 설정이 반영되지 않을 수 있습니다.
 
 공식 펌웨어가 새로 나오면 새 소스에 `check`를 먼저 돌리고, 맞지 않는 패치만 새 소스에 맞춰 다시 만듭니다.

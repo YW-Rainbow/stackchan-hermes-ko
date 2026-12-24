@@ -10,6 +10,9 @@ assistant:
   call_words: ["스택찬"]            # 부르는 말. 맞장구를 고를 때 말 맨 앞에서 뗀다
   # misheard: ["스텍찬"]            # 받아쓰기가 부르는 말을 잘못 적는 모양(맞장구를 고를 때 함께 뗀다)
 
+# MCP 접속점의 도구를 호출할 때 화자 ID와 이름을 별도로 보내지 않는다.
+mcp_forward_speaker: false
+
 server:
   websocket: ws://<서버 주소>:8000/xiaozhi/v1/
   vision_explain: http://<서버 주소>:8003/mcp/vision/explain
@@ -144,13 +147,20 @@ ASR:
       ok_short: [네, 응, 어, 아니, 아니야, 그래, 좋아, 맞아, 고마워, 안녕, 스택찬, 잘했어, 됐어, 그만, 몰라, 싫어, 왜, 뭐, 정말, 진짜, 그렇구나]
       tails: [음, 어, 아, 그, 저, 저기, 그러니까, 그리고, 근데, 그런데, 그래서, 있잖아, 그게, 뭐냐면, 조금, 좀, 내가, 나는, 지금]   # 마지막 낱말이 이것이면 이어진다
       particles: [은, 는, 이, 가, 을, 를, 에, 에서, 에게, 한테, 도, 랑, 하고, 와, 과, 의, 로, 으로, 면, 고, 서, 는데, 지만, 니까]   # 마지막 낱말이 이 조사·이음말로 끝나면 이어진다
-    barge_in_owner_only: true       # 로봇이 말하는 중 들린 말은 등록한 사람 목소리·세 글자 이상만 넘긴다
+    barge_in_owner_only: true       # 중단으로 처리하지 않은 겹친 말은 등록한 소유자 목소리·세 글자 이상만 넘긴다
+    # decode_in_thread: true        # 0.9.8에서 전용 스레드로 받아쓸 때만 사용한다. 0.9.9에서는 필요 없다.
+    barge:                          # 대화 중인 realtime 연결에서만 사용한다. 이 항목이 없으면 끈다
+      enabled: true                 # 말소리가 이어지면 먼저 멈춘다. 짧은 중단 요청은 답하지 않는다
+      rhythm_enabled: true          # 짧은 물음은 바로 처리하고, 이어 말하면 앞부분에 먼저 답하지 않는다
+      multi:
+        enabled: true               # 여러 사람이 있을 때는 소유자 목소리·부르는 말·중단 요청에 멈춘다
+        sound_stop: false           # 여러 사람 모드에서는 주변 말소리만으로 멈추지 않는다
     speaker:                        # 말한 사람 표시. 이 칸을 지우면 표시와 문지기가 함께 꺼진다
       model: models/local/speaker/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx
       enroll: data/speaker/enroll.json   # 등록한 목소리 특징값(tools/speaker_tool.py enroll 로 만든다)
       accept: 0.55                  # 이 점수 이상이면 등록한 사람. 자기 녹음으로 speaker_tool.py score 를 돌려 맞춘다
       reject: 0.40                  # 이 점수 미만이면 다른 사람. 사이는 '확인 안 됨'
-      min_seconds: 1.5              # 이보다 짧은 말은 판정하지 않고 직전 말의 판정을 이어받는다
+      min_seconds: 1.5              # 이보다 짧으면 판정을 생략한다. 끼어든 말은 직전 판정을 이어받지 않는다
       unsure_label: "확인 안 됨"
       other_label: "다른 사람"
 

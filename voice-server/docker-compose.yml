@@ -5,7 +5,7 @@
 name: xiaozhi-server
 services:
   xiaozhi-esp32-server:
-    image: ghcr.io/xinnan-tech/xiaozhi-esp32-server:server_0.9.8
+    image: ghcr.io/xinnan-tech/xiaozhi-esp32-server:server_0.9.9
     container_name: xiaozhi-esp32-server
     restart: unless-stopped
     security_opt:

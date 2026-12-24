@@ -52,6 +52,9 @@ def _install_mic_mute():
     return True
 
 
+listen_off_hooks = []   # 얼굴 터치로 듣기를 끌 때 부를 함수(conn). 대화 박자가 켜지면 rhythm 이 넣는다
+
+
 def _install_listen_off():
     """얼굴을 눌러 듣기를 끄면(listen stop, 초록불 꺼짐) 다시 눌러 켤 때(listen start)까지 아무 말에도 답하지 않는다.
     원본은 stop 을 '말 끝'으로 보고 모아 둔 소리를 받아써 답하므로, 터치 소리에도 답을 시작할 수 있다."""
@@ -69,6 +72,11 @@ def _install_listen_off():
         if state == "stop" and getattr(conn, "client_listen_mode", "auto") != "manual":
             conn.sc_listen_off = True
             conn.reset_audio_states()   # 모아 둔 소리를 버려 원본이 받아쓰지 않게
+            for hook in listen_off_hooks:   # 대화 박자: 들고 있던 조각 버리기(rhythm.listen_stopped)
+                try:
+                    hook(conn)
+                except Exception as e:
+                    _say(f"듣기 꺼짐 뒤처리 건너뜀: {type(e).__name__}")
         elif state == "start":
             conn.sc_listen_off = False
         return await original(self, conn, msg_json)

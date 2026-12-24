@@ -64,15 +64,21 @@ ESP_HOME=$HOME/esp bash firmware/build-picture-sample.sh
 CONFIG_OTA_URL="http://<자기 음성 서버 주소>:8003/xiaozhi/ota/"
 CONFIG_LANGUAGE_KO_KR=y
 CONFIG_STACKCHAN_AVATAR_SKIN_PICTURE=y
+CONFIG_USE_DEVICE_AEC=y
 ```
 
 - 첫 줄 `# picture-sample`을 지우면 `build-picture-sample.sh`가 이 파일을 덮어쓰지 않고 멈춥니다. 그다음부터는 `ESP_HOME=$HOME/esp bash firmware/build-official-stackchan.sh`로 빌드합니다.
-- 이미 만들어진 `build/sdkconfig`에는 기본값 파일이 다시 반영되지 않습니다. 주소를 바꿨으면 `build/sdkconfig`를 지우고 빌드합니다.
+- 기준 소스에서 ESP-IDF는 `StackChan/firmware/sdkconfig`를 사용합니다. 주소나 옵션을 바꾸기 전에 기존 `sdkconfig`와 개인 설정을 비공개 폴더에 백업하세요. 샘플에서 만든 `sdkconfig`는 빌드 폴더 밖으로 옮기고 다시 빌드하세요. 사용자 지정 빌드에서 `-D SDKCONFIG=…`로 경로를 지정했다면 그 파일을 확인하세요.
+- 설치 전에 `build/config/sdkconfig.h`에서 `CONFIG_OTA_URL`이 본인 서버를 가리키고 `CONFIG_USE_DEVICE_AEC`가 `1`인지 로컬에서 확인합니다. 기기 반향 제거와 서버 반향 제거를 동시에 켜지 않습니다. 기존 17번 패치까지 적용한 소스는 새 패치를 자동으로 적용하지 않으므로 새 공식 사본에서 시작하세요.
 - 이 파일에는 자기 서버 주소가 들어가므로 공개 저장소에 올리지 않습니다.
 - 앱 연동 서버 주소(`CONFIG_STACKCHAN_SERVER_URL`)는 공식 기본값을 쓰려면 이 줄을 넣지 않습니다.
 - 공식 기본 접속 주소는 xiaozhi 클라우드입니다(`xiaozhi-esp32/main/Kconfig.projbuild`의 `OTA_URL`). 주소를 바꾸지 않으면 대화가 그쪽으로 갑니다.
 
 ## 로봇에 올리기
+
+**Windows에서 업데이트할 때**는 [배치파일 안내](pc/README.md)를 확인하세요. 호환되는 파티션과 기존 자료를 사용하는 기기에서 앱과 부팅 대상 정보만 갱신합니다. 처음 설치하거나 부트로더, 파티션, 자료 파일까지 바꾸려면 아래 전체 설치 절차를 검토하세요. 어느 경우든 대상 기기를 확인하고 전체 백업부터 합니다. 배치파일은 Windows PowerShell 5.1과 실제 USB 연결에서 아직 확인하지 못했습니다.
+
+### ESP-IDF로 전체 설치하기
 
 로봇을 USB로 연결한 PC에서 합니다. StackChan(CoreS3) 본체 옆면의 USB-C를 씁니다. 아래 `esptool` 명령은 ESP-IDF v6.1에 들어 있는 esptool v5 기준이고, v4에서는 `read_flash`·`write_flash`로 씁니다.
 
@@ -84,7 +90,7 @@ CONFIG_STACKCHAN_AVATAR_SKIN_PICTURE=y
    ```sh
    ESP_HOME=$HOME/esp IDF_ACTION=flash bash firmware/build-official-stackchan.sh build -p <포트>
    ```
-3. 되돌릴 때는 백업 파일을 0번지부터 다시 씁니다.
+3. 백업 시점으로 전체 복원할 때는 같은 기기에서 받은 백업 파일을 0번지부터 다시 씁니다. 앱뿐 아니라 Wi-Fi 설정까지 플래시 전체를 덮어씁니다.
    ```sh
    python -m esptool --chip esp32s3 -p <포트> write-flash 0 stackchan-backup.bin
    ```

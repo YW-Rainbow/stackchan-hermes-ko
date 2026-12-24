@@ -110,7 +110,9 @@ test('PNG 쓰기·읽기, RGB565 되돌리기', () => {
 test('덧씌우기 도구의 패치·효과음 파일이 모두 있고 hunk 줄 수가 머리와 맞는다', () => {
   const sh = fs.readFileSync(path.join(FW, 'tools/apply-picture-overlay.sh'), 'utf8');
   const patches = [...sh.matchAll(/^\s+"[^|"]+\|\d\|([^"]+)"/gm)].map((m) => m[1]);
-  assert.equal(patches.length, 10);
+  assert.equal(patches.length, 11);
+  assert.deepEqual(patches.slice(-2), ['17-faces.patch', '18-device-aec.patch']);
+  assert.match(fs.readFileSync(path.join(FW, 'build-picture-sample.sh'), 'utf8'), /^CONFIG_USE_DEVICE_AEC=y$/m);
   for (const p of patches) assert.ok(fs.existsSync(path.join(FW, 'official-overlay', p)), p);
   for (const s of sh.match(/\$SFX\/[\w.]+/g)) assert.ok(fs.existsSync(path.join(FW, 'sfx/fw', s.slice(5))), s);
   for (const p of patches) {

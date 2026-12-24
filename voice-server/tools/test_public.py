@@ -66,6 +66,9 @@ check("주소는 자리표시만", not urls, urls)
 compose_text = open(os.path.join(VS, "docker-compose.yml"), encoding="utf-8").read()
 compose = yaml.safe_load(compose_text)
 svc = next(iter(compose["services"].values()))
+check("공식 음성 서버 0.9.9 고정", svc.get("image") == "ghcr.io/xinnan-tech/xiaozhi-esp32-server:server_0.9.9")
+check("MCP 접속점에 화자 정보 전달 끔", cfg.get("mcp_forward_speaker") is False)
+check("기기 토큰 인증 켬", cfg.get("server", {}).get("auth", {}).get("enabled") is True)
 mounts = [v.split(":")[1] for v in svc.get("volumes", [])]
 CUSTOM = {("LLM", "hermes"): "core/providers/llm/hermes", ("ASR", "sherpa_ko"): "core/providers/asr/sherpa_ko.py",
           ("TTS", "cache"): "core/providers/tts/cache.py", ("TTS", "azure"): "core/providers/tts/azure.py",

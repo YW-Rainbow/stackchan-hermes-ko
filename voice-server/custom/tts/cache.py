@@ -33,6 +33,52 @@ def _norm(text):
     return re.sub(r"[\W_]+", "", text or "")
 
 
+# 숫자 사이에 오는 기호(3.5, 0.9.9, 1,280, 15:30, 15：30)는 문장 끝이 아니다.
+# 끊기 기호에 영문 마침표를 더하므로(아래 extra_punctuations) 공식 규칙만으로는 '3.5도'가 '3'과 '5도'로 갈린다.
+if hasattr(TTSProviderBase, "_NUMERIC_COLONS"):
+    class _NumberSafeBase(TTSProviderBase):
+        """0.9.9: 공식 문장 나누기를 그대로 상속하고, 공식 숫자 구분 기호(쉼표, 전각 쌍점)에 . 과 : 만 더한다."""
+        _NUMERIC_COLONS = TTSProviderBase._NUMERIC_COLONS | frozenset(".:")
+else:
+    from core.utils import textUtils
+
+    _NUMBER_MARKS = frozenset(".,，:：")
+
+    def _hide_number_marks(text):
+        """숫자 사이 기호를 숫자 '0'으로 가린 사본을 돌려준다(길이는 같다).
+
+        숫자 바로 뒤 기호가 글 끝에 있으면 다음 글자가 아직 안 왔으므로 가려 두고 다음 조각이나 마지막 처리에서 판정한다.
+        다음 글자가 숫자가 아니면(공백, 글자, 기호) 가리지 않아 원래대로 문장 끝이 된다.
+        """
+        chars = None
+        for i in range(1, len(text)):
+            if text[i] in _NUMBER_MARKS and text[i - 1].isdigit() and (i + 1 == len(text) or text[i + 1].isdigit()):
+                chars = chars or list(text)
+                chars[i] = "0"
+        return "".join(chars) if chars else text
+
+    class _NumberSafeBase(TTSProviderBase):
+        """0.9.8: 공식에 숫자 규칙이 없어, 가린 글로 자를 곳을 정하고 넘길 글은 원래 글에서 같은 범위를 잘라 만든다."""
+
+        def _get_segment_text(self):
+            full = "".join(self.tts_text_buff)
+            start = self.processed_chars
+            hidden = _hide_number_marks(full[start:])
+            if hidden == full[start:]:
+                return super()._get_segment_text()
+            buff = self.tts_text_buff
+            self.tts_text_buff = [full[:start] + hidden]
+            try:
+                segment = super()._get_segment_text()
+            finally:
+                self.tts_text_buff = buff
+            if segment is None:
+                return None
+            if self.processed_chars > start:
+                return textUtils.get_string_no_punctuation_or_emoji(full[start:self.processed_chars])
+            return full[start:]  # 공식의 tts_stop_request 경로: 남은 글을 그대로 돌려준다
+
+
 def _join_wav(a, b):
     """같은 형식의 WAV 두 개를 이어 붙인다. 형식이 다르면 None."""
     with wave.open(io.BytesIO(a)) as wa, wave.open(io.BytesIO(b)) as wb:
@@ -49,7 +95,7 @@ def _join_wav(a, b):
     return out.getvalue()
 
 
-class TTSProvider(TTSProviderBase):
+class TTSProvider(_NumberSafeBase):
     def __init__(self, config, delete_audio_file):
         super().__init__(config, delete_audio_file)
         inner_cfg = dict(config["inner"])

@@ -20,6 +20,17 @@ voice-server/models/
 firmware/official-overlay/main/stackchan/avatar/skins/*/assets/
 *.bin
 *.log
+
+# Windows PC 도구: 직접 받은 esptool, 펌웨어 묶음, 전체 백업, 시리얼 기록, 쓰다 만 파일
+firmware/pc/esptool/
+firmware/pc/firmware/
+firmware/pc/backup/
+firmware/pc/logs/
+*.exe
+*.partial
 __pycache__/
 *.pyc
 node_modules/
+
+# 외부 시험용 원본 서버 코드
+/.reference/

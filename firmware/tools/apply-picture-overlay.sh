@@ -42,6 +42,7 @@ STEPS=(
   "firmware|1|15-servo-timing.patch"
   "firmware|1|16-lipsync.patch"
   "firmware|1|17-faces.patch"
+  "firmware|1|18-device-aec.patch"
 )
 
 run() {   # $1 = 작업할 저장소 뿌리

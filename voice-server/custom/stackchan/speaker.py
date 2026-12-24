@@ -95,14 +95,27 @@ def embed(extractor, samples, sample_rate):
     return e / np.linalg.norm(e)
 
 
-def note(session_id, label, inherit=False):
+_barged = set()   # 로봇 말을 끊고 들어온 말이 섞인 사용자 말: 직전 이름표·소유자 대화를 이어받지 않는다
+
+
+def note(session_id, label, inherit=False, barge=False):
     """방금 끝난 말의 이름표를 적어 둔다(두뇌 연결이 곧 가져간다).
 
     inherit=True(너무 짧아 판정하지 못한 말)이면 같은 대화의 직전 말 이름표를 이어받는다.
+    barge=True(로봇 말을 끊은 말)이면 다음 tag_dialogue 에서 이어받기를 하지 않는다. 이어 듣기로 뒤 조각과 합쳐져도 유지한다.
     """
     if label:
         with _lock:
             _last[session_id] = (label, time.monotonic(), inherit)
+            if barge:
+                _barged.add(session_id)
+
+
+def forget(session_id):
+    """답하지 않고 버린 말의 판정을 지운다. 남겨 두면 다음 말의 판정이 빠졌을 때 그 이름표가 밀려 붙는다."""
+    with _lock:
+        _last.pop(session_id, None)
+        _barged.discard(session_id)
 
 
 _followed = {}   # session_id -> 가장 최근 말을 대답 이어받기로 소유자로 봤는지(기록용, 한 번 읽으면 지움)
@@ -144,15 +157,18 @@ def tag_dialogue(session_id, dialogue, follow_owner=None):
                     _tags.pop(old, None)
                     _last.pop(old, None)
                     _band.pop(old, None)
+                    _barged.discard(old)
         out, n = [], 0
         for msg in dialogue:
             if msg.get("role") == "user" and isinstance(msg.get("content"), str):
                 if n >= len(tags):
                     label, at, inherit = _last.pop(session_id, (None, 0.0, False))
+                    barged = session_id in _barged
+                    _barged.discard(session_id)
                     fresh = label and time.monotonic() - at <= _FRESH_SECONDS
-                    if fresh and inherit and tags:
+                    if fresh and inherit and tags and not barged:
                         label = tags[-1]   # 짧은 말: 직전 말의 판정을 이어받는다
-                    if follow_owner and fresh and label == unsure_label and tags and tags[-1] == follow_owner:
+                    if follow_owner and not barged and fresh and label == unsure_label and tags and tags[-1] == follow_owner:
                         # 로봇이 방금 소유자에게 물었고 그 대답이 짧아 점수만 애매하면 소유자로 본다
                         label = follow_owner
                         _followed[session_id] = True

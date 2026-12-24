@@ -6,7 +6,9 @@
 
 **Give the Hermes Agent you already use a body.**
 
-StackChan listens, speaks and moves. Your existing Hermes Agent is its brain. You run a separate Docker voice server on your own NAS or PC. It transcribes Korean locally, identifies speakers and plays short acknowledgements while Hermes works. Text requiring fresh speech synthesis goes to your chosen external voice service.
+I wanted to analyze my voice on a system I control. Instead of using the preinstalled software and the manufacturer’s voice service, I adapted the official StackChan firmware source to connect the robot to my NAS.
+
+You can run the voice server in Docker on your own NAS or PC. It transcribes Korean speech and identifies speakers locally. Your existing Hermes Agent responds to the transcript. If you use a hosted AI model, the provider may receive conversation text. Text for speech synthesis goes to the voice service you choose.
 
 ## Ask Hermes to set it up
 
@@ -17,6 +19,7 @@ Paste this into your usual Hermes chat. New to Hermes? Start with the [official 
 If Hermes cannot run Docker, it can prepare the configuration and explain what to run on the host. You will need to connect the robot and enroll your voice. Downloading the repository alone does not install the server or skill.
 
 - **Hermes Agent**: [Setup](docs/setup.md), [customization and updates](skills/stackchan-hermes-ko/SKILL.md). Detailed guides are in Korean.
+- **Already running StackChan with this repository?** Choose what to update in [Revision 18](#revision-18).
 - **OpenClaw and other agents**: [Adaptation notes](docs/other-agents.md) only. These integrations have not been tested.
 
 ## Watch the demo
@@ -33,6 +36,7 @@ The face artwork and voice in the video are the author's personal settings. This
 
 ## What the robot does
 
+- Once a conversation is open, you can interrupt a spoken answer without touching the screen again. Say “잠깐만” (“hold on”) to stop playback. With [multi-speaker mode](docs/listening.md), nearby conversations are less likely to interrupt an answer.
 - The robot sends speech to the server, and Hermes Agent writes the answer using its memory and tools. The robot only listens and speaks.
 - The voice server transcribes Korean speech and reads answers aloud in Korean. The speech recognition model runs on a low-power NAS without a GPU.
 - When a person stops talking, the server first plays a short pre-made acknowledgment that matches the transcribed words. Meanwhile Hermes writes the answer, and the server turns each sentence into speech and reads them one after another.
@@ -40,6 +44,26 @@ The face artwork and voice in the video are the author's personal settings. This
 - The server handles shows, dancing, volume changes, greetings and head movements directly, without Hermes. During a show it changes head pose, facial expression and lights on the beat of the song.
 - When a person asks "What is this?", the server takes a photo with the robot camera, gets a description, and Hermes answers from that description. The server does not store photos.
 - When a person speaks only English, the robot answers in English.
+
+## Revision 18
+
+StackChan already supported voice interruption. While adapting the firmware for Korean conversations, custom expressions and dance routines, I ran short of memory and temporarily disabled the feature.
+
+After reducing memory use, I restored voice interruption. Tap the screen to start a conversation. From then on, you can ask your next question while the robot is still talking.
+
+Decimals, prices and times are also less likely to be split in the middle when read aloud.
+
+The linked guides are in Korean. If you do not read Korean, ask Hermes to walk you through them using the setup message above.
+
+| Your situation | What to do |
+|---|---|
+| Installing for the first time | Follow the [setup guide](docs/setup.md#설치는-음성-서버-펌웨어-목소리-등록-순서로-합니다): voice server, firmware, then voice enrollment. Revision 18 is included |
+| Already set up, updating the server only | Follow the [server update](docs/setup.md#서버-업데이트). You get the number reading fix and a setting that stops sending speaker details to MCP endpoints. Voice interruption stays off |
+| Already set up, and you want voice interruption | Update the server, then [update the robot](docs/setup.md#기기-업데이트). On Windows, prepare firmware built with your own server URL and the official esptool first. You can then use the [batch files](firmware/pc/README.md) |
+| Something went wrong after updating | Follow the [rollback order](docs/setup.md#문제가-생기면-되돌리는-순서) |
+
+- **Your first words may be missed.** Stopping an answer is not the same as hearing your whole sentence. Words that overlap the robot's voice may be dropped or misheard, and nothing in this revision recovers them. If that happens, repeat the question from the start once the robot stops.
+- "Revision 18" is this repository's own name for the setup that includes patches up to number 18. It is not an official StackChan version. It builds on official firmware v1.6.2 and voice server `server_0.9.9`. See the [change log](CHANGELOG.md) (in Korean).
 
 ## Tested setup
 
@@ -87,7 +111,8 @@ The topic guides are written in Korean.
 
 ## Limitations to know before you start
 
-- The voice server was tested only with the xiaozhi-esp32-server image `server_0.9.8`, and the firmware only with the official StackChan firmware v1.6.2 commit. With other versions, patches or code mount points may not match.
+- The voice server now uses `server_0.9.9`. [Offline tests](voice-server/README.md) use upstream 0.9.8 and 0.9.9 code for speech interruption and number handling. We tested voice interruption on a physical StackChan with a 0.9.9 server in our development setup. We haven’t tested a fresh install from this repository through to a conversation on the robot. The firmware patches target official StackChan v1.6.2.
+- The Windows tools have only been tested with a simulated device in PowerShell 7 on Linux. They have not been tested in Windows PowerShell 5.1 or with a robot connected over USB.
 - There is no automatic update and no web installer. You start the server, build the firmware and flash the robot yourself.
 - Speech recognition, acknowledgment rules and spoken volume commands are tuned for Korean.
 - The official firmware's wake word feature does not support Korean. This setup turns the wake word off, and you touch the screen to start a conversation.

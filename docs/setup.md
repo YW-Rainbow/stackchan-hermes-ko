@@ -23,7 +23,7 @@ hermes skills list
 
 | 구분 | 들어 있는 곳 | 누가 만드는가 |
 |---|---|---|
-| 공식 소스 | 펌웨어는 m5stack/StackChan의 고정 커밋과 그 저장소가 받는 xiaozhi-esp32, 음성 서버는 xiaozhi-esp32-server 공식 이미지 `server_0.9.8` | 원본 저장소 |
+| 공식 소스 | 펌웨어는 m5stack/StackChan의 고정 커밋과 그 저장소가 받는 xiaozhi-esp32, 음성 서버는 xiaozhi-esp32-server 공식 이미지 `server_0.9.9` | 원본 저장소 |
 | 이 저장소의 패치와 추가 코드 | `firmware/official-overlay/`의 패치와 그림 얼굴 스킨, `voice-server/custom/`의 서버 코드, `faces/sample/`의 얼굴 조각 생성기 | 이 저장소 |
 | 개인 설정 | `voice-server/data/.config.yaml`, `voice-server/.env`, 목소리 등록 파일, 받은 모델, 펌웨어의 `sdkconfig.defaults.local` | 설치하는 사람. 저장소에 넣지 않습니다 |
 
@@ -40,7 +40,7 @@ hermes skills list
 2. `voice-server/data/config.example.yaml`을 `data/.config.yaml`로 복사하고 `<...>` 자리를 채웁니다. 키와 주소는 `voice-server/.env`에 적고, 두 파일의 권한을 600으로 바꿉니다.
 3. `docker compose up -d`로 서버를 띄우고 `docker compose logs -f`로 오류가 없는지 봅니다.
 4. 펌웨어를 빌드합니다. 처음에는 `firmware/build-picture-sample.sh`로 샘플 빌드가 끝까지 되는지 확인합니다. 이 빌드는 서버 주소가 `example.invalid`라서 대화는 되지 않습니다.
-5. `sdkconfig.defaults.local`의 `CONFIG_OTA_URL`을 자기 음성 서버 주소로 바꾸고 `firmware/build-official-stackchan.sh`로 다시 빌드합니다.
+5. [펌웨어 안내](../firmware/README.md)에 따라 `sdkconfig.defaults.local`에 본인의 `CONFIG_OTA_URL`과 `CONFIG_USE_DEVICE_AEC=y`를 지정합니다. 샘플 설정이 남지 않도록 다시 빌드하고 결과를 확인합니다.
 6. 로봇에 올리기 전에 지금 펌웨어 전체를 백업합니다. 백업 파일에는 Wi-Fi 비밀번호와 서버 정보가 들어 있으므로 공유하지 않는 편이 안전합니다. 올리기와 되돌리기 명령은 [펌웨어 안내](../firmware/README.md)의 '로봇에 올리기'에 있습니다.
 7. 로봇 마이크로 소유자 목소리를 녹음해 등록합니다. 다른 마이크로 등록하면 같은 사람이어도 점수가 낮게 나올 수 있습니다. 자세한 이유는 [엉뚱하게 반응할 때](listening.md)에 있습니다.
 
@@ -71,6 +71,61 @@ hermes skills list
 
 그림 조각은 압축하지 않은 RGB565 자료라서, 눈과 입 영역이 크거나 서로 다른 그림이 많으면 펌웨어 앱 크기도 커집니다.
 
+## 기존 사용자가 개선판 18로 업데이트하려면
+
+| 고를 범위 | 달라지는 점 |
+|---|---|
+| 서버만 | 음성 서버가 0.9.9로 바뀌고, 숫자 읽기와 화자 정보 전송 설정이 바뀝니다. 이전 펌웨어에서는 말로 끼어들기가 켜지지 않습니다 |
+| 서버와 기기 | 로봇이 말하면서 들을 수 있어 말로 끼어들 수 있습니다. 서버를 먼저 바꾸고 기기를 바꿉니다 |
+
+답을 말로 멈출 수 있어도 로봇 목소리와 겹친 첫마디는 빠질 수 있습니다. [듣기 안내](listening.md#대화-도중에-말로-끼어들려면)에서 동작과 한계를 먼저 확인하세요.
+
+### 먼저 보관할 것
+
+아래 파일에는 키, 서버 주소, Wi-Fi 정보가 들어 있을 수 있으므로 비공개 폴더에 보관합니다.
+
+- **서버**: 지금 쓰는 `docker-compose.yml`, `custom/`, `data/`, `.env`와 `server_0.9.8` 이미지
+- **기기까지 바꿀 때**: 펌웨어 빌드에 쓴 `sdkconfig`와 `sdkconfig.defaults.local`, 이전 빌드 폴더. 이전 빌드 폴더가 있어야 Windows 도구의 `되돌리기.bat`을 준비할 수 있습니다
+
+### 서버 업데이트
+
+1. 별도 사본에서 `voice-server/docker-compose.yml`의 이미지 태그와 `voice-server/custom` 변경을 반영합니다. 기존 `data/.config.yaml`은 새 예시로 덮어쓰지 않습니다.
+2. 기존 `data/.config.yaml`에서 다음을 확인합니다.
+   - 설정 최상위에 `mcp_forward_speaker: false`를 넣습니다. `ASR`이나 `server` 안에 넣지 않습니다. 외부 MCP 접속점에 화자 이름과 ID를 덧붙이는 기능을 끄는 설정입니다.
+   - 말로 끼어들려면 [새 예시](../voice-server/data/config.example.yaml)의 `ASR.SherpaASR` 아래 `barge`를 병합하고, `assistant.call_words`와 소유자 목소리 등록을 확인합니다.
+   - `decode_in_thread`가 있으면 그대로 둡니다. 0.9.9에서는 필요 없지만 0.9.8로 돌아갈 때 씁니다.
+3. [오프라인 시험](../voice-server/README.md#오프라인-시험)을 먼저 실행합니다.
+4. 진행 중인 대화를 마치고 서버를 전환합니다. 전환하는 동안 로봇의 연결이 끊어집니다. Hermes 같은 에이전트에게 맡겼다면 전환을 승인한 뒤 실행하게 하세요.
+
+   ```sh
+   cd voice-server
+   docker compose config --quiet
+   docker compose pull xiaozhi-esp32-server
+   docker compose up -d --force-recreate
+   docker compose ps
+   docker compose logs --tail 100
+   ```
+
+   받아쓰기 코드는 파일 단위로 연결되어 있어 컨테이너를 새로 만들어야 반영됩니다. 로그에는 대화 내용이 남을 수 있으므로 로컬에서만 확인합니다.
+
+### 기기 업데이트
+
+1. 새 공식 소스 사본에 18번까지 패치를 적용합니다. 17번까지 적용한 소스에 이어서 적용하지 않습니다.
+2. 기존 개인 스킨과 자기 서버 주소를 반영하고 `CONFIG_USE_DEVICE_AEC=y`를 켜서 [빌드](../firmware/README.md#자기-서버-주소로-빌드하기)합니다. `example.invalid` 샘플 빌드로는 대화할 수 없습니다.
+3. 본체 옆면 USB-C로 연결하고 기기 전체를 백업합니다. 대상 기기를 확인한 뒤 앱을 올립니다. Windows에서는 공식 esptool을 따로 준비해 [배치파일](../firmware/pc/README.md)을 쓸 수 있고, 다른 환경에서는 [펌웨어 안내](../firmware/README.md#로봇에-올리기)를 따릅니다. 에이전트에게 맡겼다면 기기에 쓰기 전에 승인합니다.
+4. 화면을 눌러 대화를 시작합니다. 긴 답 도중 “잠깐만”, 새 질문, 주변 대화, 화면 터치로 듣기 중단을 각각 시험합니다. 답이 멈췄는지와 첫마디까지 받아썼는지는 따로 확인하세요.
+
+### 문제가 생기면 되돌리는 순서
+
+앞 단계에서 해결되면 다음 단계는 하지 않습니다.
+
+1. **끼어들기만 문제라면** `data/.config.yaml`의 `ASR.SherpaASR.barge.enabled`를 `false`로 바꾸고 `voice-server/`에서 `docker compose restart`를 실행합니다.
+2. **서버가 문제라면** 보관한 `server_0.9.8`용 Compose 파일, `custom/`, 설정을 함께 되돌리고 `docker compose up -d --force-recreate`로 컨테이너를 다시 만듭니다.
+3. **기기도 바꿨고 문제가 남는다면** 이전 앱을 다시 설치합니다. Windows의 `되돌리기.bat`은 이전 빌드를 미리 묶어 둔 경우에만 쓸 수 있습니다.
+4. **앱을 바꿔도 해결되지 않는다면** 백업해 둔 플래시 전체를 복원합니다. 앱만 바꾸는 3번과 달리 Wi-Fi 설정까지 백업 시점으로 돌아갑니다. [펌웨어 안내](../firmware/README.md#로봇에-올리기)의 전체 복원 명령을 직접 확인하고 실행하세요.
+
+되돌린 뒤에는 소유자와 미등록 화자의 접근 범위를 가상 정보로 다시 확인하세요.
+
 ## 공식 업데이트는 직접 확인하고 맞지 않는 패치만 다시 만듭니다
 
 이 저장소에는 자동 업데이트와 웹 설치 화면이 없습니다. 공식 펌웨어나 서버 이미지가 새로 나오면 설치한 사람이 아래 순서로 확인합니다.
@@ -84,10 +139,10 @@ hermes skills list
 
 ### 음성 서버
 
-1. `voice-server/docker-compose.yml`의 이미지 태그 `server_0.9.8`을 새 태그로 바꿉니다.
+1. `voice-server/docker-compose.yml`의 이미지 태그 `server_0.9.9`를 새 태그로 바꿉니다.
 2. 새 이미지 안에 `custom/` 파일을 연결하는 위치(`core/providers/...`, `core/stackchan`)가 그대로 있는지 확인합니다. 위치나 내부 함수 이름이 바뀌면 연결한 코드가 불러지지 않습니다.
 3. [음성 서버 안내](../voice-server/README.md)의 오프라인 시험을 모두 돌리고, `voice-server/tools/fake_robot.py`로 녹음 파일을 보내 단계별 시간을 확인합니다.
-4. 문제가 생기면 태그를 `server_0.9.8`로 되돌리고 `docker compose up -d`로 다시 만듭니다.
+4. 문제가 생기면 교체 전의 이미지 태그·코드·설정을 함께 되돌리고 `docker compose up -d --force-recreate`로 다시 만듭니다.
 
 ## AI 코딩 도구로 고칠 때는 고칠 파일과 시험을 함께 알려 줍니다
 

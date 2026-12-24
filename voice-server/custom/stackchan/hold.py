@@ -56,9 +56,39 @@ def _core(text):
     return re.sub(r"[\W_]+", "", text or "")
 
 
-def unfinished(text):
+# 대화 박자(barge.rhythm_enabled, realtime 만): 짧아도 분명한 물음·부탁으로 끝난 말('몇 살이냐', '몇 시야.')은 다 끝난 말이다.
+# 머뭇거림(tails)·조사(particles)를 먼저 보므로 '그런데'·'내가'·'오늘은'은 그대로 기다린다.
+# 이름씨와 끝 글자가 겹치는 끝맺음('어'·'아'·'해'·'네'·'요': 영어·단어·아시아·올해·동네·필요)은 물음말('몇'·'뭐'·'어디' 등)이
+# 있을 때만 끝난 말로 본다. '까'·'래'는 앞 글자에 ㄹ 받침이 있을 때만('할까'·'갈래', '아까'·'노래'는 기다린다).
+_CLEAR = ("야", "냐", "죠", "줘", "봐", "세요", "까요", "나요", "어요", "아요", "해요", "예요", "에요", "줘요", "봐요", "래요")
+_WITH_Q = ("어", "아", "요", "지", "니", "해", "래", "까")
+_QWORDS = ("뭐", "몇", "언제", "어디", "누구", "누가", "왜", "어떻게", "무슨", "얼마", "어느")
+_STILL = {"있지", "있잖아", "있자나", "저기요", "근데요", "그런데요", "그러니까요", "올해", "아까", "영어", "한국어", "단어",
+          "분야", "이야", "아야"}
+
+
+def _rieul_before(word):
+    """마지막 글자 앞 글자에 ㄹ 받침이 있는가('할까', '갈래')."""
+    if len(word) < 2 or not "가" <= word[-2] <= "힣":
+        return False
+    return (ord(word[-2]) - 0xAC00) % 28 == 8
+
+
+def complete_short(text):
+    """짧은 말이 분명한 물음·부탁으로 끝났는가(마지막 낱말 두 글자 이상)."""
+    words = [_core(w) for w in (text or "").split() if _core(w)]
+    last = words[-1] if words else _core(text)
+    if len(last) < 2 or last in _STILL:
+        return False
+    if last.endswith(_CLEAR) or (last.endswith(("까", "래")) and _rieul_before(last)):
+        return True
+    return last.endswith(_WITH_Q) and any(q in _core(text) for q in _QWORDS)
+
+
+def unfinished(text, done_check=False):
     """덜 끝난 조각인가: 마지막 낱말이 머뭇거리는 말이거나 조사로 끝나거나, 아주 짧은데 짧은 대답 목록에 없다.
-    머뭇거림은 낱말 단위로 본다('알겠어'의 끝 '어'를 머뭇거림 '어'로 보지 않게)."""
+    머뭇거림은 낱말 단위로 본다('알겠어'의 끝 '어'를 머뭇거림 '어'로 보지 않게).
+    done_check(대화 박자 켜짐): 짧아도 문장 끝맺음으로 끝났으면 기다리지 않는다(complete_short)."""
     core = _core(text)
     if not core or (text or "").rstrip().endswith("?"):
         return False   # 물음표가 붙으면 받아쓰기가 끝난 물음으로 본 것('어디 가?')
@@ -71,6 +101,8 @@ def unfinished(text):
         return True   # 긴 문장 끝 '같 아'(받아쓰기 띄어쓰기)를 머뭇거림 '아'로 보지 않게 짧은 말에서만
     if len(last) >= 2 and any(last.endswith(p) for p in _cfg["particles"]):
         return True   # '내가', '조금 천천히 말을' 처럼 조사로 끝나면 말이 이어진다
+    if done_check and complete_short(text):
+        return False
     return len(core) <= _cfg["max_chars"] and core not in _cfg["ok_short"]
 
 
@@ -94,11 +126,12 @@ def release(session_id, item):
     return None
 
 
-def take(session_id, text):
-    """(답할 글, 기록할 말). 답할 글이 빈 글이면 들고 기다린다."""
+def take(session_id, text, done_check=False, max_age=None):
+    """(답할 글, 기록할 말). 답할 글이 빈 글이면 들고 기다린다. done_check 는 unfinished 에 넘긴다(대화 박자).
+    max_age: 들고 있는 조각에 이어 붙일 최대 나이(초, 기본 max_wait_s). 대화 박자는 받아쓰는 동안 조금 더 늘린다."""
     now = time.time()
     prev = _held.pop(session_id, None)
-    if prev and now - prev[1] > _cfg["max_wait_s"]:
+    if prev and now - prev[1] > (_cfg["max_wait_s"] if max_age is None else max_age):
         prev = None
     joined = f"{prev[0].rstrip(' .')} {text}".strip() if prev else text
     if _volume is not None and _volume.parse(joined, session_id):
@@ -108,7 +141,7 @@ def take(session_id, text):
     if not prev and asked_recently(session_id) and not unfinished_tail(joined):
         # 로봇이 '어느 지역요?'처럼 방금 물었으면 '서울' 같은 짧은 말은 대답이다: 기다리지 않는다
         return joined, "이어 듣기 안 함: 로봇 물음에 대한 대답"
-    if unfinished(joined) and not (prev and len(_core(joined)) > _cfg["max_chars"] * 3):
+    if unfinished(joined, done_check) and not (prev and len(_core(joined)) > _cfg["max_chars"] * 3):
         _held[session_id] = (joined, now)
         return "", f"이어 듣기: '{joined}' 들고 기다림"
     return joined, (f"이어 붙임: '{joined}'" if prev else "")
